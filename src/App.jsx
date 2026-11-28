@@ -37,6 +37,7 @@ const StylePage = lazyPage(() => import("./components/StylesPage"), "StylePage")
 const CookiePage = lazyPage(() => import("./components/LegalPages"), "CookiePage");
 const PrivacyPage = lazyPage(() => import("./components/LegalPages"), "PrivacyPage");
 const TermsPage = lazyPage(() => import("./components/LegalPages"), "TermsPage");
+const RefundPage = lazyPage(() => import("./components/LegalPages"), "RefundPage");
 
 function Layout() {
   const { pathname } = useLocation();
@@ -68,6 +69,7 @@ function Layout() {
             <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="/cookie" element={<CookiePage />} />
             <Route path="/termini" element={<TermsPage />} />
+            <Route path="/rimborsi" element={<RefundPage />} />
             <Route path="/contatti" element={<ContactPage />} />
             <Route path="/prezzi" element={<PricingPage />} />
             <Route path="*" element={<Home />} />

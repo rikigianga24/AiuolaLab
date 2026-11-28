@@ -4,7 +4,7 @@ import { GARDEN_STYLES } from "../src/lib/gardenStyles.js";
 import { SITEMAP_PATHS, pageMeta, sharedMeta } from "../src/lib/seo.js";
 import { STYLE_GUIDE } from "../src/lib/styleGuide.js";
 import { hasStylePhoto, stylePhoto } from "../src/lib/stylePhotos.js";
-import { renderIndex } from "../server/seo.js";
+import { renderIndex, sitemapXml } from "../server/seo.js";
 
 const HTML = `<html><head>
     <meta name="description" content="vecchia" />
@@ -64,4 +64,9 @@ test("nel nome di un progetto i segni come $& e $' restano testo", () => {
   const out = renderIndex(HTML, sharedMeta("Orto $& $' $`"), { origin: "https://esempio.it", pathname: "/condiviso/abc" });
   assert.match(out, /<title>«Orto \$&amp; \$' \$`» · progetto su AiuolaLab<\/title>/);
   assert.equal(out.match(/<title>/g).length, 1);
+});
+
+test("pagina dei rimborsi: titolo proprio e presente nella sitemap", () => {
+  assert.match(pageMeta("/rimborsi").title, /^Rimborsi, recesso e disdetta/);
+  assert.match(sitemapXml("https://esempio.it"), /https:\/\/esempio\.it\/rimborsi/);
 });

@@ -112,6 +112,8 @@ export const config = {
     // il "client-side token" non è segreto: serve al browser per aprire il pagamento
     clientToken: env.PADDLE_CLIENT_TOKEN || null,
     webhookSecret: env.PADDLE_WEBHOOK_SECRET || null,
+    // true: scarta gli avvisi che non arrivano dagli indirizzi pubblicati da Paddle (di default li segnala solo nei log)
+    enforceIps: env.PADDLE_ENFORCE_IPS === "true",
     prices: { month: env.PADDLE_PRICE_MONTHLY || null, year: env.PADDLE_PRICE_YEARLY || null },
   },
 };

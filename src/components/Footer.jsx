@@ -23,6 +23,7 @@ export default function Footer() {
           <Link to="/account">Account</Link>
           <Link to="/contatti">Contatti</Link>
           <Link to="/termini">Termini</Link>
+          <Link to="/rimborsi">Rimborsi</Link>
           <Link to="/privacy">Privacy</Link>
           <Link to="/cookie">Cookie</Link>
           <a onClick={reopenConsent} role="button">

@@ -16,6 +16,7 @@ import { config, TERMS_VERSION } from "../config.js";
 import { query } from "../db.js";
 import { reportError } from "../monitor.js";
 import { emailLayout, mailEnabled, sendMail } from "../notify.js";
+import { isPaddleIp } from "../paddleIps.js";
 
 // ---------- avvisi di Paddle (webhook) ----------
 
@@ -26,6 +27,13 @@ import { emailLayout, mailEnabled, sendMail } from "../notify.js";
  */
 export async function billingWebhook(req, res) {
   if (!billingEnabled()) return res.status(404).json({ error: "Pagamenti non configurati" });
+  // Controllo in più sull'indirizzo di chi chiama (la firma resta la prova principale).
+  // Di default si segnala soltanto nei log; con PADDLE_ENFORCE_IPS=true si scartano gli avvisi da altri indirizzi.
+  const fromPaddle = await isPaddleIp(req.ip, config.paddle.environment);
+  if (fromPaddle === false) {
+    console.warn(`[pagamenti] avviso da un indirizzo che non è di Paddle (${req.ip})${config.paddle.enforceIps ? ", scartato" : ""}`);
+    if (config.paddle.enforceIps) return res.status(403).json({ error: "Indirizzo non autorizzato" });
+  }
   if (!verifySignature(req.body, req.get("Paddle-Signature"), config.paddle.webhookSecret)) {
     console.warn("[pagamenti] avviso con firma non valida, scartato");
     return res.status(401).json({ error: "Firma non valida" });

@@ -22,6 +22,85 @@ function LegalLayout({ title, children }) {
   );
 }
 
+function SubSeller() {
+  return (
+    <li>
+      <strong>Chi vende e incassa.</strong> L'abbonamento è venduto da Paddle.com Market Limited (Regno Unito), che agisce come
+      rivenditore autorizzato (<em>merchant of record</em>): gestisce il pagamento, applica l'IVA, ti manda la ricevuta e si
+      occupa dei rimborsi. All'acquisto si applicano anche le condizioni di Paddle per gli acquirenti, che vedi nel modulo di
+      pagamento. Noi forniamo il servizio Premium e rispondiamo del suo funzionamento. I dati della tua carta li vede solo Paddle.
+    </li>
+  );
+}
+
+function SubCancel() {
+  return (
+    <li>
+      <strong>Disdetta.</strong> Puoi disdire in qualsiasi momento, senza penali, dalla pagina <Link to="/account">Account</Link>{" "}
+      («Disdici il rinnovo»), dal portale di Paddle indicato nelle ricevute o scrivendoci. La disdetta vale dalla fine del periodo
+      già pagato: fino ad allora Premium resta attivo e non ti addebitiamo più nulla. Salvo il recesso entro 14 giorni, il periodo in
+      corso non viene rimborsato in parte.
+    </li>
+  );
+}
+
+function SubWithdrawal() {
+  return (
+    <li>
+      <strong>Diritto di recesso (14 giorni).</strong> Entro 14 giorni dalla sottoscrizione puoi recedere dal contratto senza
+      dare spiegazioni, con il pulsante «Recedi e chiedi il rimborso» nella pagina Account oppure inviando a {LEGAL.email} una
+      dichiarazione esplicita, per esempio: «Con la presente notifico il recesso dal mio contratto per l'abbonamento Premium di
+      AiuolaLab sottoscritto il [data], account [email], [nome e cognome], [data della richiesta]». L'abbonamento termina subito
+      e ti rimborsiamo <strong>l'intero importo</strong>, anche se hai già usato Premium, entro 14 giorni dalla richiesta e con
+      lo stesso metodo di pagamento, senza costi. Ti confermiamo il recesso via email.
+    </li>
+  );
+}
+
+function SubFailed() {
+  return (
+    <li>
+      <strong>Pagamento non riuscito.</strong> Se un rinnovo non va a buon fine, Paddle riprova per alcuni giorni e ti avvisa. In
+      questo periodo Premium resta attivo; se il pagamento non riesce, l'abbonamento termina e l'account torna al piano Gratis.
+    </li>
+  );
+}
+
+function SubEnd() {
+  return (
+    <li>
+      <strong>Fine dell'abbonamento.</strong> Tornando al piano Gratis non perdi progetti, calendario o impostazioni. Se cancelli
+      l'account, l'abbonamento viene disdetto subito e il periodo restante non viene rimborsato (nei primi 14 giorni puoi prima
+      recedere con il rimborso completo). Se chiudiamo il servizio o il tuo account senza che tu abbia violato questi termini, ti
+      rimborsiamo la parte di periodo non goduta.
+    </li>
+  );
+}
+
+/** Rimborsi, recesso e disdetta dell'abbonamento: le stesse condizioni del punto 3 dei Termini, in una pagina a sé. */
+export function RefundPage() {
+  return (
+    <LegalLayout title="Rimborsi, recesso e disdetta">
+      <p>
+        Questa pagina riassume come disdire l'abbonamento Premium di AiuolaLab, come recedere e come ottenere il rimborso. Valgono le
+        condizioni complete del <Link to="/termini#abbonamento">punto 3 dei Termini di utilizzo</Link>, che sono le stesse riportate qui.
+      </p>
+      <ul>
+        <SubWithdrawal />
+        <SubCancel />
+        <SubEnd />
+        <SubFailed />
+        <SubSeller />
+      </ul>
+      <h2>Come ci scrivi</h2>
+      <p>
+        Per qualsiasi dubbio sui rimborsi scrivi a <a href={`mailto:${LEGAL.email}`}>{LEGAL.email}</a> oppure usa la pagina{" "}
+        <Link to="/contatti">Contatti</Link>. Rispondiamo il prima possibile.
+      </p>
+    </LegalLayout>
+  );
+}
+
 export function PrivacyPage() {
   return (
     <LegalLayout title="Informativa privacy">
@@ -261,12 +340,7 @@ export function TermsPage() {
           dell'acquisto: oggi il consulente IA con {quotaLabel(PLANS.premium.ai)} (invece di {quotaLabel(PLANS.free.ai)}) e la
           previsione di crescita completa. Tutte le altre funzioni restano incluse come nel piano Gratis.
         </li>
-        <li>
-          <strong>Chi vende e incassa.</strong> L'abbonamento è venduto da Paddle.com Market Limited (Regno Unito), che agisce come
-          rivenditore autorizzato (<em>merchant of record</em>): gestisce il pagamento, applica l'IVA, ti manda la ricevuta e si
-          occupa dei rimborsi. All'acquisto si applicano anche le condizioni di Paddle per gli acquirenti, che vedi nel modulo di
-          pagamento. Noi forniamo il servizio Premium e rispondiamo del suo funzionamento. I dati della tua carta li vede solo Paddle.
-        </li>
+        <SubSeller />
         <li>
           <strong>Prezzo.</strong> {formatEuro(PRICES.month.cents)} al mese oppure {formatEuro(PRICES.year.cents)} all'anno,{" "}
           <strong>IVA inclusa</strong>. Il prezzo finale ti viene mostrato nel modulo di pagamento prima della conferma. L'abbonamento
@@ -276,35 +350,15 @@ export function TermsPage() {
           <strong>Rinnovo automatico.</strong> Alla fine di ogni mese o anno l'abbonamento si rinnova per lo stesso periodo, allo
           stesso prezzo e con addebito sullo stesso metodo di pagamento, finché non lo disdici.
         </li>
-        <li>
-          <strong>Disdetta.</strong> Puoi disdire in qualsiasi momento, senza penali, dalla pagina <Link to="/account">Account</Link>{" "}
-          («Disdici il rinnovo»), dal portale di Paddle indicato nelle ricevute o scrivendoci. La disdetta vale dalla fine del periodo
-          già pagato: fino ad allora Premium resta attivo e non ti addebitiamo più nulla. Salvo il recesso qui sotto, il periodo in
-          corso non viene rimborsato in parte.
-        </li>
-        <li>
-          <strong>Diritto di recesso (14 giorni).</strong> Entro 14 giorni dalla sottoscrizione puoi recedere dal contratto senza
-          dare spiegazioni, con il pulsante «Recedi e chiedi il rimborso» nella pagina Account oppure inviando a {LEGAL.email} una
-          dichiarazione esplicita, per esempio: «Con la presente notifico il recesso dal mio contratto per l'abbonamento Premium di
-          AiuolaLab sottoscritto il [data], account [email], [nome e cognome], [data della richiesta]». L'abbonamento termina subito
-          e ti rimborsiamo <strong>l'intero importo</strong>, anche se hai già usato Premium, entro 14 giorni dalla richiesta e con
-          lo stesso metodo di pagamento, senza costi. Ti confermiamo il recesso via email.
-        </li>
-        <li>
-          <strong>Pagamento non riuscito.</strong> Se un rinnovo non va a buon fine, Paddle riprova per alcuni giorni e ti avvisa. In
-          questo periodo Premium resta attivo; se il pagamento non riesce, l'abbonamento termina e l'account torna al piano Gratis.
-        </li>
+        <SubCancel />
+        <SubWithdrawal />
+        <SubFailed />
         <li>
           <strong>Modifiche di prezzo e di contenuto.</strong> Un nuovo prezzo ti sarà comunicato via email almeno 30 giorni prima del
           rinnovo da cui si applica, e potrai disdire prima di quella data; il periodo già pagato non cambia. Se riduciamo in modo
           importante le funzioni Premium ti avvisiamo prima e puoi recedere con il rimborso della parte di periodo non goduta.
         </li>
-        <li>
-          <strong>Fine dell'abbonamento.</strong> Tornando al piano Gratis non perdi progetti, calendario o impostazioni. Se cancelli
-          l'account, l'abbonamento viene disdetto subito e il periodo restante non viene rimborsato (nei primi 14 giorni puoi prima
-          recedere con il rimborso completo). Se chiudiamo il servizio o il tuo account senza che tu abbia violato questi termini, ti
-          rimborsiamo la parte di periodo non goduta.
-        </li>
+        <SubEnd />
       </ul>
 
       <h2>4. Account</h2>

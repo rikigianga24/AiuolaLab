@@ -26,6 +26,7 @@ const STATIC = {
     title: "Prezzi e piano Premium · AiuolaLab",
     description: "AiuolaLab è gratis. Premium a 3,99 € al mese o 30 € all'anno: più proposte dal consulente IA e previsione di crescita completa.",
   },
+  "/rimborsi": { title: "Rimborsi, recesso e disdetta · AiuolaLab", description: "Come disdire l'abbonamento Premium, recedere entro 14 giorni e ottenere il rimborso completo." },
   "/termini": { title: "Termini di utilizzo · AiuolaLab", description: "Le regole per usare AiuolaLab: servizio, account, contenuti condivisi, limiti e diritti dei consumatori." },
 };
 
@@ -55,4 +56,4 @@ export function pageMeta(pathname) {
 }
 
 /** Pagine da far trovare a Google (sitemap.xml). */
-export const SITEMAP_PATHS = ["/", "/piante", "/stili", ...GARDEN_STYLES.map((s) => `/stili/${s.id}`), "/guida", "/gardencanvas", "/calendario", "/aboutme", "/prezzi", "/contatti"];
+export const SITEMAP_PATHS = ["/", "/piante", "/stili", ...GARDEN_STYLES.map((s) => `/stili/${s.id}`), "/guida", "/gardencanvas", "/calendario", "/aboutme", "/prezzi", "/contatti", "/termini", "/rimborsi"];
