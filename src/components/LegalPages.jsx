@@ -47,12 +47,17 @@ function SubCancel() {
 function SubWithdrawal() {
   return (
     <li>
-      <strong>Diritto di recesso (14 giorni).</strong> Entro 14 giorni dalla sottoscrizione puoi recedere dal contratto senza
-      dare spiegazioni, con il pulsante «Recedi e chiedi il rimborso» nella pagina Account oppure inviando a {LEGAL.email} una
+      <strong>Diritto di recesso (14 giorni).</strong> Entro 14 giorni dal <strong>primo pagamento</strong> puoi recedere dal contratto
+      senza dare spiegazioni, con il pulsante «Recedi e chiedi il rimborso» nella pagina Account oppure inviando a {LEGAL.email} una
       dichiarazione esplicita, per esempio: «Con la presente notifico il recesso dal mio contratto per l'abbonamento Premium di
-      AiuolaLab sottoscritto il [data], account [email], [nome e cognome], [data della richiesta]». L'abbonamento termina subito
-      e ti rimborsiamo <strong>l'intero importo</strong>, anche se hai già usato Premium, entro 14 giorni dalla richiesta e con
-      lo stesso metodo di pagamento, senza costi. Ti confermiamo il recesso via email.
+      AiuolaLab sottoscritto il [data], account [email], [nome e cognome], [data della richiesta]». Premium inizia subito, perché
+      lo chiedi tu al momento dell'acquisto: se recedi, l'abbonamento termina e ti rimborsiamo{" "}
+      <strong>la parte di periodo non ancora goduta</strong>, trattenendo solo la quota corrispondente ai giorni già usati
+      (calcolata in proporzione al prezzo e al tempo trascorso dall'inizio del periodo pagato). Esempio: con l'abbonamento
+      mensile da {formatEuro(PRICES.month.cents)}, se recedi dopo 2 giorni ti restituiamo circa{" "}
+      {formatEuro(PRICES.month.cents - Math.ceil((PRICES.month.cents * 2) / 30))}. Il rimborso arriva entro 14 giorni dalla richiesta,
+      con lo stesso metodo di pagamento e senza costi; ti confermiamo il recesso via email. I rinnovi successivi al primo pagamento
+      non sono rimborsabili: per evitarli disdici prima della scadenza.
     </li>
   );
 }
@@ -71,7 +76,7 @@ function SubEnd() {
     <li>
       <strong>Fine dell'abbonamento.</strong> Tornando al piano Gratis non perdi progetti, calendario o impostazioni. Se cancelli
       l'account, l'abbonamento viene disdetto subito e il periodo restante non viene rimborsato (nei primi 14 giorni puoi prima
-      recedere con il rimborso completo). Se chiudiamo il servizio o il tuo account senza che tu abbia violato questi termini, ti
+      recedere con il rimborso della parte non goduta). Se chiudiamo il servizio o il tuo account senza che tu abbia violato questi termini, ti
       rimborsiamo la parte di periodo non goduta.
     </li>
   );

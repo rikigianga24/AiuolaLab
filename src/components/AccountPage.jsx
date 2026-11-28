@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { accountApi, authApi, billingApi } from "../lib/api";
 import { PRICES, formatEuro } from "../lib/plans";
+import { splitRefund } from "../lib/refund";
 import ConfirmDialog from "./ConfirmDialog";
 import { CLIMATES } from "../lib/irrigation";
 import { currentSubscription, disablePush, enablePush, pushSupported } from "../lib/push";
@@ -185,6 +186,9 @@ function BillingCard() {
   const sub = billing.subscription;
   const active = sub?.active;
   const price = sub?.interval && PRICES[sub.interval];
+  // stima del rimborso se si recede ora: si paga solo la parte già goduta
+  const refundNow =
+    price && sub?.startedAt && sub?.currentPeriodEnd ? splitRefund(price.cents, new Date(sub.startedAt).getTime(), new Date(sub.currentPeriodEnd).getTime(), Date.now()) : null;
 
   return (
     <>
@@ -240,7 +244,13 @@ function BillingCard() {
         <div className="billing-box">
           <p>
             <strong>Diritto di recesso.</strong> Fino al {dateLabel(sub.withdrawUntil)} puoi recedere dall'abbonamento: termina subito e ti rimborsiamo
-            l'intero importo.
+            la parte non ancora goduta, trattenendo solo i giorni già usati.
+            {refundNow && refundNow.refundCents > 0 && (
+              <>
+                {" "}
+                Se recedi oggi ti restituiamo circa <strong>{formatEuro(refundNow.refundCents)}</strong>.
+              </>
+            )}
           </p>
           <button className="button is-small is-danger is-light mt-2" disabled={busy} onClick={() => setConfirm("withdraw")}>
             Recedi e chiedi il rimborso
@@ -263,7 +273,7 @@ function BillingCard() {
       {confirm === "withdraw" && (
         <ConfirmDialog
           title="Recedere dall'abbonamento?"
-          message="L'abbonamento Premium termina subito e chiediamo a Paddle il rimborso completo di quanto hai pagato. Il tuo account e i tuoi progetti restano, con il piano Gratis. Ti mandiamo una conferma via email."
+          message={`L'abbonamento Premium termina subito e chiediamo a Paddle il rimborso della parte non goduta${refundNow ? ` (circa ${formatEuro(refundNow.refundCents)}; trattieni ${formatEuro(refundNow.keptCents)} per i giorni già usati)` : ""}. Il tuo account e i tuoi progetti restano, con il piano Gratis. Ti mandiamo una conferma via email.`}
           confirmLabel="Recedi dal contratto"
           onCancel={() => setConfirm(null)}
           onConfirm={() =>
@@ -272,7 +282,7 @@ function BillingCard() {
               await update(
                 r,
                 r.refundRequested
-                  ? "Recesso registrato. Il rimborso completo è stato chiesto a Paddle: arriva di solito entro 5-10 giorni lavorativi."
+                  ? `Recesso registrato. Il rimborso${r.refundCents ? ` di ${formatEuro(r.refundCents)}` : ""} è stato chiesto a Paddle: arriva di solito entro 5-10 giorni lavorativi.`
                   : "Recesso registrato e abbonamento terminato. Il rimborso verrà completato da noi a mano nei prossimi giorni: ti scriveremo via email.",
               );
             })

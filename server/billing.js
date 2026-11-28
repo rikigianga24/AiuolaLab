@@ -12,6 +12,7 @@ import crypto from "node:crypto";
 import { config } from "./config.js";
 import { hasDatabase, query } from "./db.js";
 import { PRICES } from "../src/lib/plans.js";
+import { shareRefund, splitRefund } from "../src/lib/refund.js";
 
 export const billingEnabled = () => config.paddle.enabled && hasDatabase();
 
@@ -208,14 +209,17 @@ export async function cancelAllForUser(userId, { fetchImpl } = {}) {
 }
 
 /**
- * Recesso entro 14 giorni: disdetta immediata e rimborso completo di quanto
- * pagato. I rimborsi su Paddle vengono approvati da Paddle (di solito in
- * poche ore). Restituisce quanti rimborsi sono stati chiesti e quali no.
+ * Recesso entro 14 giorni dal primo pagamento: disdetta immediata e rimborso della
+ * parte di periodo non ancora goduta (si trattiene solo la quota dei giorni usati).
+ * I rimborsi su Paddle vengono approvati da Paddle (di solito in poche ore).
+ * Restituisce quanto è stato chiesto a Paddle, quanto si trattiene e cosa non è riuscito.
  */
-export async function withdrawSubscription(row, { fetchImpl } = {}) {
+export async function withdrawSubscription(row, { fetchImpl, now = Date.now() } = {}) {
   const { data } = await paddleRequest("POST", `/subscriptions/${encodeURIComponent(row.id)}/cancel`, { effective_from: "immediately" }, { fetchImpl });
   await saveSubscription(data);
   await query("UPDATE subscriptions SET withdrawn_at = now() WHERE id = $1", [row.id]);
+  const started = row.started_at ? new Date(row.started_at).getTime() : now;
+  const windowEnd = started + WITHDRAW_DAYS * 86400000;
   const { data: transactions } = await paddleRequest(
     "GET",
     `/transactions?subscription_id=${encodeURIComponent(row.id)}&status=completed,billed`,
@@ -223,21 +227,45 @@ export async function withdrawSubscription(row, { fetchImpl } = {}) {
     { fetchImpl },
   );
   let refunded = 0;
+  let refundCents = 0;
+  let keptCents = 0;
   const failed = [];
   for (const t of transactions ?? []) {
+    // si rimborsa solo il primo pagamento: i rinnovi non rientrano nel recesso
+    const when = new Date(t.billed_at ?? t.created_at ?? started).getTime();
+    if (when > windowEnd) continue;
     try {
+      const { data: tx } = await paddleRequest("GET", `/transactions/${encodeURIComponent(t.id)}`, null, { fetchImpl });
+      const lines = (tx?.details?.line_items ?? []).map((li) => ({ id: li.id, total: Number(li.totals?.total) || 0 }));
+      const total = lines.reduce((sum, li) => sum + li.total, 0);
+      if (!lines.length || !total) throw new Error("importi della transazione non disponibili");
+      const periodStart = tx.billing_period?.starts_at ? new Date(tx.billing_period.starts_at).getTime() : started;
+      const periodEnd = tx.billing_period?.ends_at
+        ? new Date(tx.billing_period.ends_at).getTime()
+        : periodStart + (row.billing_interval === "year" ? 365 : 30) * 86400000;
+      const split = splitRefund(total, periodStart, periodEnd, now);
+      keptCents += split.keptCents;
+      if (split.refundCents <= 0) continue;
+      const shares = shareRefund(split.refundCents, lines.map((li) => li.total));
       await paddleRequest(
         "POST",
         "/adjustments",
-        { action: "refund", type: "full", transaction_id: t.id, reason: "Recesso entro 14 giorni (Codice del Consumo)" },
+        {
+          action: "refund",
+          type: "partial",
+          transaction_id: t.id,
+          reason: "Recesso entro 14 giorni (Codice del Consumo): rimborso della parte non goduta",
+          items: lines.map((li, i) => ({ item_id: li.id, type: "partial", amount: String(shares[i]) })).filter((it) => Number(it.amount) > 0),
+        },
         { fetchImpl },
       );
       refunded++;
+      refundCents += split.refundCents;
     } catch (err) {
       failed.push(`${t.id}: ${err.message}`);
     }
   }
-  return { refunded, failed };
+  return { refunded, failed, refundCents, keptCents };
 }
 
 /**

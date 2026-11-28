@@ -122,4 +122,4 @@ export const config = {
 export const PRIVACY_VERSION = "2026-11b";
 // Versione dei termini di utilizzo accettati alla registrazione (e al
 // momento dell'abbonamento).
-export const TERMS_VERSION = "2026-11b";
+export const TERMS_VERSION = "2026-11c";

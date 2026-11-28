@@ -4,7 +4,7 @@ export const LEGAL = {
   address: "Via S. Cristina 25, 52043 Castiglion Fiorentino (AR), Italia",
   email: "info@aiuolalab.it",
   vat: "", // partita IVA, se presente
-  updated: "11 novembre 2026",
+  updated: "28 novembre 2026",
   hosting: "Render (Render Services, Inc., Stati Uniti; server a Francoforte, Germania)",
   database: "Supabase (Supabase, Inc., Stati Uniti; dati a Francoforte, Germania)",
   mailProvider: "Brevo (Sendinblue SAS, Francia)",

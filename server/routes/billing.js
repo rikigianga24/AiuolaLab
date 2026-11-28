@@ -182,7 +182,16 @@ router.post("/resume", requireBilling, limiter, async (req, res, next) => {
   }
 });
 
-// Recesso entro 14 giorni: fine immediata e rimborso completo.
+const euro = (cents) => `${(cents / 100).toFixed(2).replace(".", ",")} €`;
+
+// Frase della email di conferma del recesso: quanto si rimborsa e quanto si trattiene.
+function refundSentence(r) {
+  if (r.failed.length) return "Il rimborso della parte non goduta lo completiamo noi a mano nei prossimi giorni: ti scriviamo appena è fatto.";
+  if (r.refundCents <= 0) return "Non ci sono importi da rimborsare.";
+  return `Ti rimborsiamo ${euro(r.refundCents)}, cioè la parte di abbonamento non ancora goduta (trattieni solo ${euro(r.keptCents)} per i giorni già usati). Il rimborso è stato chiesto a Paddle, che gestisce i pagamenti: arriva sullo stesso metodo di pagamento, di solito entro 5-10 giorni lavorativi.`;
+}
+
+// Recesso entro 14 giorni: fine immediata e rimborso della parte di periodo non goduta.
 router.post("/withdraw", requireBilling, limiter, async (req, res, next) => {
   try {
     const row = await latestSubscription(req.user.id);
@@ -207,7 +216,7 @@ router.post("/withdraw", requireBilling, limiter, async (req, res, next) => {
         "Recesso dall'abbonamento Premium",
         emailLayout({
           title: "Abbiamo ricevuto il tuo recesso",
-          intro: `Il ${when} hai esercitato il diritto di recesso dall'abbonamento Premium di AiuolaLab. L'abbonamento è terminato e non ti verrà più addebitato nulla. Il rimborso completo è stato chiesto a Paddle, che gestisce i pagamenti: arriva sullo stesso metodo di pagamento, di solito entro 5-10 giorni lavorativi. Il tuo account e i tuoi progetti restano, con il piano Gratis.`,
+          intro: `Il ${when} hai esercitato il diritto di recesso dall'abbonamento Premium di AiuolaLab. L'abbonamento è terminato e non ti verrà più addebitato nulla. ${refundSentence(result)} Il tuo account e i tuoi progetti restano, con il piano Gratis.`,
           cta: { label: "Vai al tuo account", url: `${config.appUrl}/account` },
           footer: "Ricevi questa email perché hai chiesto il recesso dal tuo account AiuolaLab.",
         }),
@@ -217,8 +226,8 @@ router.post("/withdraw", requireBilling, limiter, async (req, res, next) => {
           config.supportEmail,
           `Recesso Premium: ${req.user.email}`,
           {
-            text: `Recesso il ${when}\nAccount: ${req.user.id} (${req.user.email})\nAbbonamento Paddle: ${row.id}\nRimborsi chiesti: ${result.refunded}\n${result.failed.length ? `DA RIMBORSARE A MANO su Paddle: ${result.failed.join("; ")}` : "Nessun intervento necessario."}`,
-            html: `<p>Recesso il ${when}</p><p>Account: ${req.user.id}<br>Abbonamento Paddle: ${row.id}<br>Rimborsi chiesti: ${result.refunded}</p>${result.failed.length ? "<p><strong>Rimborso da fare a mano su Paddle</strong> (vedi i log del server).</p>" : ""}`,
+            text: `Recesso il ${when}\nAccount: ${req.user.id} (${req.user.email})\nAbbonamento Paddle: ${row.id}\nRimborsi chiesti: ${result.refunded} (${euro(result.refundCents)}, trattenuti ${euro(result.keptCents)})\n${result.failed.length ? `DA RIMBORSARE A MANO su Paddle: ${result.failed.join("; ")}` : "Nessun intervento necessario."}`,
+            html: `<p>Recesso il ${when}</p><p>Account: ${req.user.id}<br>Abbonamento Paddle: ${row.id}<br>Rimborsi chiesti: ${result.refunded} (${euro(result.refundCents)}, trattenuti ${euro(result.keptCents)})</p>${result.failed.length ? "<p><strong>Rimborso da fare a mano su Paddle</strong> (vedi i log del server).</p>" : ""}`,
           },
         ).catch(() => {});
       }
@@ -226,6 +235,8 @@ router.post("/withdraw", requireBilling, limiter, async (req, res, next) => {
     res.json({
       subscription: subscriptionView(await latestSubscription(req.user.id)),
       refundRequested: result.refunded > 0 && !result.failed.length,
+      refundCents: result.refundCents,
+      keptCents: result.keptCents,
     });
   } catch (err) {
     next(err);

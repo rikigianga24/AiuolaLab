@@ -45,6 +45,11 @@ function fakePaddle(url, opts = {}) {
   };
   if (method === "POST" && u.pathname === "/transactions") return json({ data: { id: `txn_${paddle.calls.length}`, status: "draft" } }, 201);
   if (method === "GET" && u.pathname === "/transactions") return json({ data: paddle.transactions });
+  const tx = u.pathname.match(/^\/transactions\/([^/]+)$/);
+  if (method === "GET" && tx) {
+    const t = paddle.transactions.find((x) => x.id === tx[1]);
+    if (t) return json({ data: { ...t, billing_period: t.billing_period ?? null, details: { line_items: [{ id: `txnitm_${t.id}`, totals: { total: String(t.total ?? 399) } }] } } });
+  }
   if (method === "POST" && u.pathname === "/adjustments") return json({ data: { id: "adj_1", status: "pending_approval" } }, 201);
   if (method === "POST" && /^\/customers\/[^/]+\/portal-sessions$/.test(u.pathname)) {
     return json({ data: { urls: { general: { overview: "https://sandbox-customer-portal.paddle.com/x" }, subscriptions: [{ update_subscription_payment_method: "https://sandbox-customer-portal.paddle.com/pm" }] } } }, 201);
@@ -160,7 +165,7 @@ test("registrazione, accesso, impostazioni, export e cancellazione", { skip }, a
   r = await api("/api/account/export");
   assert.equal(r.data.account.email, email);
   assert.equal(r.data.projects.length, 1);
-  assert.equal(r.data.account.termsVersion, "2026-11b", "versione dei termini accettata registrata");
+  assert.equal(r.data.account.termsVersion, "2026-11c", "versione dei termini accettata registrata");
   assert.ok(r.data.account.termsAcceptedAt);
 
   // CSRF: richiesta da un'altra origine rifiutata
@@ -500,14 +505,18 @@ test("abbonamento Premium: pagamento, avvisi di Paddle, disdetta, recesso e canc
   paddle.fail = false;
 
   // recesso entro 14 giorni: fine immediata e rimborso di quanto pagato
-  paddle.transactions = [{ id: "txn_pagata", status: "completed" }];
+  paddle.transactions = [{ id: "txn_pagata", status: "completed", total: 399, billed_at: new Date(Date.now() - 2 * 86400000).toISOString() }];
   r = await api("/api/billing/withdraw", { method: "POST", body: {} });
   assert.equal(r.status, 200);
   assert.equal(r.data.refundRequested, true);
   assert.equal(r.data.subscription.active, false);
   assert.ok(r.data.subscription.withdrawnAt);
   const refund = paddle.calls.find((c) => c.path === "/adjustments");
-  assert.deepEqual([refund.body.action, refund.body.type, refund.body.transaction_id], ["refund", "full", "txn_pagata"]);
+  assert.deepEqual([refund.body.action, refund.body.type, refund.body.transaction_id], ["refund", "partial", "txn_pagata"]);
+  // abbonamento mensile da 3,99 €, iniziato 2 giorni fa: si trattengono 2/30 (27 centesimi), si rimborsano 3,72 €
+  assert.deepEqual(refund.body.items, [{ item_id: "txnitm_txn_pagata", type: "partial", amount: "372" }]);
+  assert.equal(r.data.refundCents, 372);
+  assert.equal(r.data.keptCents, 27);
   r = await api("/api/auth/me");
   assert.equal(r.data.user.plan, "free");
 

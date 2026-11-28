@@ -193,7 +193,8 @@ function PremiumAction({ interval }) {
         <Link to="/termini#abbonamento" target="_blank">
           condizioni dell'abbonamento
         </Link>
-        : si rinnova ogni {price.label} a {formatEuro(price.cents)} finché non lo disdico.
+        : si rinnova ogni {price.label} a {formatEuro(price.cents)} finché non lo disdico. Chiedo di iniziare subito Premium: se recedo entro 14 giorni
+        pagherò la parte di abbonamento già goduta.
       </label>
       <button className={`btn-country is-primary pr-cta ${busy ? "is-loading" : ""}`} onClick={subscribe} disabled={!accepted || busy}>
         {busy ? "Un momento…" : `Abbonati a ${formatEuro(price.cents)} / ${price.label}`}

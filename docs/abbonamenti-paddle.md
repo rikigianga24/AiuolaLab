@@ -54,7 +54,7 @@ L'ambiente di prova è identico a quello vero, ma i pagamenti sono finti.
    - carta di prova `4242 4242 4242 4242`, una scadenza futura qualsiasi e CVC `100`;
    - entro pochi secondi la pagina dice «Benvenuto in Premium»;
    - nell'Account compare la scheda Abbonamento.
-10. Prova anche, dalla pagina Account:
+10. Prova anche, dalla pagina Account (il recesso restituisce solo la parte non goduta: controlla l'importo nel pannello di Paddle, voce *Transactions*):
     - «Disdici il rinnovo» e poi «Riattiva il rinnovo»;
     - «Pagamento e ricevute», che apre il portale di Paddle;
     - «Recedi e chiedi il rimborso». Nell'ambiente di prova Paddle approva i rimborsi da solo ogni 10 minuti circa.
@@ -71,7 +71,7 @@ L'ambiente di prova è identico a quello vero, ma i pagamenti sono finti.
 ## Gestione di tutti i giorni
 
 - **Ricevute, IVA e rimborsi** li gestisce Paddle: li vedi nel suo pannello, alla voce *Transactions*.
-- **Recesso entro 14 giorni.** Il sito disdice e chiede il rimborso a Paddle in automatico. All'indirizzo `SUPPORT_EMAIL` arriva un'email per ogni recesso.
+- **Recesso entro 14 giorni dal primo pagamento.** Il sito disdice e chiede a Paddle il rimborso della parte di periodo non goduta (si trattengono solo i giorni già usati: per esempio, con 3,99 € al mese e recesso dopo 2 giorni si restituiscono 3,72 €). I rinnovi non si rimborsano. All'indirizzo `SUPPORT_EMAIL` arriva un'email per ogni recesso, con gli importi.
   - Se l'email dice «DA RIMBORSARE A MANO», apri la transazione su Paddle e fai il rimborso da lì.
 - **Regalare Premium** a qualcuno: in Supabase, tabella `users`, metti `premium` nella colonna `plan`. Non serve un abbonamento.
 - **Non modificare a mano la tabella `subscriptions`**: la aggiorna Paddle con i suoi avvisi.
