@@ -27,12 +27,23 @@ L'ambiente di prova è identico a quello vero, ma i pagamenti sono finti.
    Per tutti e due scegli l'**IVA inclusa nel prezzo** (*tax included*): chi compra deve pagare esattamente il prezzo mostrato. Copia i due codici dei prezzi, quelli che iniziano con `pri_`.
 4. **Checkout → Checkout settings.** Come *Default payment link* metti l'indirizzo della pagina prezzi, per esempio `https://tuosito.it/prezzi`.
 5. **Developer tools → Authentication:**
-   - crea una **API key** e copiala (si vede una volta sola). Dalle i permessi:
-     - lettura e scrittura su transazioni, abbonamenti, clienti, rettifiche (*adjustments*) e portale clienti (*customer portal sessions*);
-     - sola lettura sui prezzi;
+   - crea una **API key** e copiala (si vede una volta sola). Dalle questi permessi:
+
+     | Permesso | Livello |
+     |---|---|
+     | Prices | Read |
+     | Products | Read |
+     | Customers | Read |
+     | Transactions | Read e Write |
+     | Subscriptions | Read e Write |
+     | Adjustments | Write |
+     | Customer portal sessions | Write |
+
+     Se ne manca uno, nei log di Render compare «You aren't permitted to perform this request».
    - crea un **Client-side token** e copialo.
 6. **Developer tools → Notifications → New destination:**
-   - URL: `https://tuosito.it/api/billing/webhook`
+   - URL: `https://tuosito.it/api/billing/webhook`, scritto **esattamente** come l'indirizzo del sito, `www` compreso (per AiuolaLab: `https://www.aiuolalab.it/api/billing/webhook`).
+     - Senza `www` il sito risponde con un reindirizzamento e l'avviso non arriva.
    - Eventi da spuntare:
      - tutti quelli che iniziano con `subscription.` (created, updated, activated, canceled, past_due, paused, resumed, trialing);
      - `transaction.completed`.
@@ -64,9 +75,31 @@ L'ambiente di prova è identico a quello vero, ma i pagamenti sono finti.
 1. Su **vendors.paddle.com** (l'account vero) completa la verifica che chiede Paddle:
    - dati dell'attività e documento d'identità;
    - controllo del sito e approvazione del dominio.
-2. Rifai i passi 2-6 sull'account vero: prodotto, due prezzi, link di pagamento, chiavi e destinazione degli avvisi. I codici sono diversi da quelli di prova.
-3. Su Render sostituisci le cinque variabili con i valori veri e aggiungi `PADDLE_ENV` = `production`.
-4. Nei log deve comparire `[pagamenti] Paddle attivo (ambiente: pagamenti veri)`.
+2. Rifai i passi 2-6 sull'account vero. Niente viene copiato dall'ambiente di prova, e tutti i codici sono diversi:
+   - prodotto e due prezzi;
+   - *Default payment link*: si può impostare solo **dopo** che il dominio è approvato;
+   - API key (con gli stessi permessi), client-side token (inizia con `live_`) e destinazione degli avvisi con la sua secret key;
+   - in *Settings → Sales tax* scegli i prezzi IVA inclusa e in *Settings → Currencies* la valuta EUR;
+   - in *Business account → Payouts* l'IBAN.
+3. Su Render sostituisci **tutte e cinque** le variabili con i valori veri e aggiungi `PADDLE_ENV` = `production` (tutto minuscolo, senza spazi).
+4. Nei log deve comparire `[pagamenti] Paddle attivo (ambiente: pagamenti veri)`, senza avvisi «Prezzo Paddle da controllare» sotto.
+5. **Prova un acquisto vero a costo zero.** Nell'account vero le carte di prova non funzionano:
+   - in *Catalog → Discounts* crea uno sconto **100%** con un codice, utilizzabile una volta, che non si ripete ai rinnovi e con *Enabled for checkout* attivo;
+   - dalla pagina /prezzi abbonati con la tua carta e inserisci il codice con «Aggiungi sconto»: il totale è 0 €;
+   - controlla che su /account compaia Premium, poi prova «Disdici», «Riattiva» e il recesso, come al passo 10;
+   - con un pagamento da 0 € il recesso manda l'email «DA RIMBORSARE A MANO»: in questo caso non c'è niente da rimborsare;
+   - alla fine archivia lo sconto.
+
+## Se qualcosa non va
+
+| Cosa vedi | Causa | Cosa fare |
+|---|---|---|
+| Nei log: `ambiente: prova` dopo il passaggio al vero | `PADDLE_ENV` manca o è scritto diverso da `production` | Correggi la variabile su Render |
+| Nei log: «Prezzo Paddle da controllare — You aren't permitted…» | Alla API key manca un permesso | Aggiungi i permessi della tabella al passo 5 |
+| Il pagamento si apre con «Page Not Found» | Pagina aperta da prima del cambio, oppure token e API key di account diversi | Ricarica con Ctrl+F5; controlla il client-side token |
+| Pagamento riuscito ma l'utente non diventa Premium | Gli avvisi di Paddle non arrivano o vengono scartati | Vedi le due righe sotto |
+| Nei log: «avviso con firma non valida, scartato» | `PADDLE_WEBHOOK_SECRET` non è quello della destinazione | Copia la secret key della destinazione (controlla le ultime lettere) e incollala su Render |
+| Su Paddle gli avvisi restano «Queued for retry» | URL sbagliato (spesso manca il `www`) o secret sbagliato | Correggi, poi dal menu ⋯ di ogni avviso fai *Retry*: Paddle li rimanda e l'utente diventa Premium |
 
 ## Gestione di tutti i giorni
 
