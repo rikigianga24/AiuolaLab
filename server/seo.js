@@ -1,6 +1,7 @@
 // Titolo, descrizione e anteprima dei link scritti direttamente nell'HTML.
 // Google, WhatsApp, Facebook e Telegram leggono l'HTML senza eseguire
 // l'app: senza questo vedrebbero sempre e solo "AiuolaLab".
+import { STYLE_BY_ID } from "../src/lib/gardenStyles.js";
 import { DEFAULT_IMAGE, SITE_NAME, SITEMAP_PATHS, pageMeta, sharedMeta } from "../src/lib/seo.js";
 import { config } from "./config.js";
 import { findShared } from "./routes/shared.js";
@@ -26,6 +27,58 @@ export async function metaFor(pathname) {
   return pageMeta(pathname);
 }
 
+// Dati strutturati (JSON-LD): aiutano Google a capire cos'è il sito e a
+// mostrare il percorso di navigazione nei risultati.
+export function jsonLd(meta, { origin, pathname }) {
+  if (meta.noindex) return [];
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const url = `${origin}${path}`;
+  const out = [];
+  if (path === "/") {
+    out.push(
+      { "@context": "https://schema.org", "@type": "WebSite", name: SITE_NAME, url: `${origin}/`, inLanguage: "it-IT" },
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        name: SITE_NAME,
+        url: `${origin}/`,
+        description: meta.description,
+        applicationCategory: "LifestyleApplication",
+        operatingSystem: "Web",
+        inLanguage: "it-IT",
+        offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
+      },
+    );
+    return out;
+  }
+  const crumbs = [{ name: "Home", url: `${origin}/` }];
+  const style = path.match(/^\/stili\/([a-z]+)$/);
+  if (style && STYLE_BY_ID[style[1]]) {
+    crumbs.push({ name: "Stili di giardino", url: `${origin}/stili` }, { name: STYLE_BY_ID[style[1]].name, url });
+    out.push({
+      "@context": "https://schema.org",
+      "@type": "Article",
+      headline: meta.title.replace(/ · AiuolaLab$/, ""),
+      description: meta.description,
+      image: `${origin}${meta.image ?? DEFAULT_IMAGE}`,
+      inLanguage: "it-IT",
+      mainEntityOfPage: url,
+      publisher: { "@type": "Organization", name: SITE_NAME, url: `${origin}/` },
+    });
+  } else {
+    crumbs.push({ name: meta.title.replace(/ · AiuolaLab$/, ""), url });
+  }
+  out.push({
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: crumbs.map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: c.url })),
+  });
+  return out;
+}
+
+// Codice di verifica di Google Search Console (variabile GOOGLE_SITE_VERIFICATION).
+const verification = process.env.GOOGLE_SITE_VERIFICATION?.trim();
+
 /** Inserisce i meta nell'index.html compilato. */
 export function renderIndex(html, meta, { origin, pathname }) {
   const url = `${origin}${pathname}`;
@@ -42,7 +95,12 @@ export function renderIndex(html, meta, { origin, pathname }) {
     `<meta property="og:image:height" content="630" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     meta.noindex ? `<meta name="robots" content="noindex" />` : `<link rel="canonical" href="${esc(url)}" />`,
-  ].join("\n    ");
+    verification ? `<meta name="google-site-verification" content="${esc(verification)}" />` : null,
+    // "<" protetto: un testo con "</script>" non deve chiudere il tag
+    ...jsonLd(meta, { origin, pathname }).map((d) => `<script type="application/ld+json">${JSON.stringify(d).replace(/</g, "\\u003c")}</script>`),
+  ]
+    .filter(Boolean)
+    .join("\n    ");
   // sostituzioni con una funzione: nel nome di un progetto condiviso
   // caratteri come "$&" o "$'" verrebbero altrimenti interpretati
   return html

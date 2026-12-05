@@ -123,7 +123,8 @@ export function createApp() {
       try {
         const meta = await metaFor(req.path);
         res.set("Cache-Control", "no-cache");
-        res.type("html").send(renderIndex(indexHtml, meta, { origin: siteOrigin(req), pathname: req.path }));
+        // indirizzo che non esiste: la pagina si vede, ma Google riceve 404
+        res.status(meta.notFound ? 404 : 200).type("html").send(renderIndex(indexHtml, meta, { origin: siteOrigin(req), pathname: req.path }));
       } catch (err) {
         next(err);
       }

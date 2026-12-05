@@ -18,9 +18,13 @@ const STATIC = {
   "/guida": { title: "Guida al giardino · AiuolaLab", description: "Consigli pratici per progettare e curare aiuole, balconi e orti." },
   "/gardencanvas": { title: "Progetta · AiuolaLab", description: "Disegna aiuole, balconi e orti in scala reale e scegli le piante adatte." },
   "/calendario": { title: "Calendario delle cure · AiuolaLab", description: "Cosa fare nel tuo giardino, settimana per settimana." },
-  "/aboutme": { title: "Chi sono · AiuolaLab", description: DEFAULT_DESCRIPTION },
-  "/privacy": { title: "Privacy · AiuolaLab", description: DEFAULT_DESCRIPTION },
-  "/cookie": { title: "Cookie · AiuolaLab", description: DEFAULT_DESCRIPTION },
+  "/aboutme": { title: "Chi sono · AiuolaLab", description: "Chi ha creato AiuolaLab e perché: un'app gratuita per progettare giardini, balconi e orti in italiano." },
+  "/privacy": { title: "Privacy · AiuolaLab", description: "Quali dati raccoglie AiuolaLab, perché e come puoi vederli, correggerli o cancellarli.", noindex: true },
+  "/cookie": { title: "Cookie · AiuolaLab", description: "Quali cookie e contenuti esterni usa AiuolaLab e come gestire il tuo consenso.", noindex: true },
+  // pagine personali: niente da far trovare a Google
+  "/account": { title: "Il tuo account · AiuolaLab", description: DEFAULT_DESCRIPTION, noindex: true },
+  "/accedi": { title: "Accedi · AiuolaLab", description: DEFAULT_DESCRIPTION, noindex: true },
+  "/registrati": { title: "Registrati · AiuolaLab", description: DEFAULT_DESCRIPTION, noindex: true },
   "/contatti": { title: "Contatti e aiuto · AiuolaLab", description: "Domande frequenti e modulo per scriverci: aiuto sull'app, segnalazioni, idee e richieste sui dati personali." },
   "/prezzi": {
     title: "Prezzi e piano Premium · AiuolaLab",
@@ -51,7 +55,8 @@ export function pageMeta(pathname) {
   if (style && STYLE_BY_ID[style[1]]) return styleMeta(STYLE_BY_ID[style[1]]);
   if (path.startsWith("/condiviso/")) return sharedMeta(null);
   const m = STATIC[path];
-  return m ? { image: DEFAULT_IMAGE, ...m } : { title: SITE_NAME, description: DEFAULT_DESCRIPTION, image: DEFAULT_IMAGE };
+  // indirizzo sconosciuto: il server risponde 404 (niente "soft 404" per Google)
+  return m ? { image: DEFAULT_IMAGE, ...m } : { title: SITE_NAME, description: DEFAULT_DESCRIPTION, image: DEFAULT_IMAGE, noindex: true, notFound: true };
 }
 
 /** Pagine da far trovare a Google (sitemap.xml). */
