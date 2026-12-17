@@ -1,0 +1,157 @@
+// I percorsi che, se si rompono, fanno perdere utenti o dati.
+import { expect, test } from "@playwright/test";
+import crypto from "node:crypto";
+
+const password = crypto.randomBytes(12).toString("hex");
+let n = 0;
+
+test.beforeEach(async ({ context }) => {
+  // un IP diverso per test, altrimenti scatta il limite sui tentativi di accesso
+  await context.setExtraHTTPHeaders({ "X-Forwarded-For": `10.7.0.${++n}` });
+  await context.addInitScript(() => {
+    localStorage.setItem("aiuolalab.tourDone", "true");
+    localStorage.setItem("aiuolalab.consent", JSON.stringify({ version: 2, necessary: true, external: false }));
+  });
+});
+
+async function register(page) {
+  const email = `${crypto.randomUUID()}@test.invalid`;
+  await page.goto("/registrati");
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(password);
+  await page.getByRole("checkbox", { name: /Accetto/ }).check();
+  await page.locator(".auth-submit").click();
+  await expect(page).toHaveURL(/\/account/);
+  return email;
+}
+
+async function logout(page) {
+  await page.getByRole("button", { name: "Esci", exact: true }).click();
+  await expect(page.locator(".nav-login")).toBeAttached();
+}
+
+const beds = (page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem("aiuolalab.current") || "{}").beds?.length ?? 0);
+
+async function openEditor(page) {
+  await page.goto("/gardencanvas");
+  // chiude il tour e la scelta dello stile, se compaiono
+  for (const name of [/Salta/, /Inizia da zero|Foglio bianco|Parti da zero/]) {
+    const b = page.getByRole("button", { name }).first();
+    if (await b.isVisible({ timeout: 1500 }).catch(() => false)) await b.click();
+  }
+}
+
+async function drawBed(page) {
+  await page.getByRole("button", { name: /Disegna aiuola/ }).first().click();
+  const box = await page.locator(".konvajs-content").boundingBox();
+  const at = (fx, fy) => page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+  for (const [x, y] of [[0.3, 0.3], [0.6, 0.3], [0.6, 0.6], [0.3, 0.6]]) {
+    await at(x, y);
+    await page.waitForTimeout(450);
+  }
+  await page.locator(".garden-toolbar .tool-btn.is-primary").click();
+  await expect.poll(() => beds(page)).toBe(1);
+}
+
+test.describe("pagine pubbliche", () => {
+  for (const path of ["/", "/piante", "/stili", "/guida", "/gardencanvas", "/accedi", "/registrati", "/privacy", "/cookie", "/termini", "/prezzi", "/contatti"]) {
+    test(`${path} si apre senza errori JavaScript`, async ({ page }) => {
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      const res = await page.goto(path);
+      expect(res.status()).toBeLessThan(400);
+      await expect(page.locator("main")).not.toBeEmpty();
+      await page.waitForTimeout(500);
+      expect(errors).toEqual([]);
+    });
+  }
+  test("un indirizzo inesistente risponde 404", async ({ page }) => {
+    expect((await page.goto("/questa-non-esiste")).status()).toBe(404);
+  });
+});
+
+test.describe("account", () => {
+  test("registrazione, uscita e nuovo accesso", async ({ page }) => {
+    const email = await register(page);
+    await logout(page);
+    await page.goto("/accedi");
+    await page.locator("#email").fill(email);
+    await page.locator("#password").fill(password);
+    await page.locator(".auth-submit").click();
+    await expect(page.locator(".user-chip")).toBeAttached();
+  });
+  test("dopo l'accesso si arriva sul calendario", async ({ page }) => {
+    test.fail(true, "BASSA: AuthPage reindirizza a /account appena c'è l'utente e scavalca navigate('/calendario')");
+    const email = await register(page);
+    await logout(page);
+    await page.goto("/accedi");
+    await page.locator("#email").fill(email);
+    await page.locator("#password").fill(password);
+    await page.locator(".auth-submit").click();
+    await expect(page.locator(".user-chip")).toBeAttached();
+    await page.waitForTimeout(1500);
+    expect(new URL(page.url()).pathname).toBe("/calendario");
+  });
+  test("password sbagliata: messaggio di errore", async ({ page }) => {
+    await page.goto("/accedi");
+    await page.locator("#email").fill("nessuno@test.invalid");
+    await page.locator("#password").fill("sbagliatissima");
+    await page.locator(".auth-submit").click();
+    await expect(page.getByText("Email o password non corrette.")).toBeVisible();
+  });
+});
+
+test.describe("editor", () => {
+  test("l'aiuola disegnata c'è ancora dopo aver ricaricato", async ({ page }) => {
+    await openEditor(page);
+    await drawBed(page);
+    await page.reload();
+    await expect.poll(() => beds(page)).toBe(1);
+  });
+  test("con l'account il progetto arriva sul server", async ({ page }) => {
+    await register(page);
+    await openEditor(page);
+    await drawBed(page);
+    await expect
+      .poll(async () => (await (await page.request.get("/api/projects")).json()).length, { timeout: 15_000 })
+      .toBeGreaterThan(0);
+  });
+  test("il link condiviso si apre da un altro browser e la revoca lo spegne", async ({ page, browser }) => {
+    await register(page);
+    const created = await (await page.request.post("/api/projects", {
+      data: { name: "Bordura di prova", data: { beds: [] } },
+    })).json();
+    const { shareToken } = await (await page.request.post(`/api/projects/${created.id}/share`)).json();
+    const other = await browser.newContext();
+    const guest = await other.newPage();
+    await guest.goto(`/condiviso/${shareToken}`);
+    await expect(guest.getByText("Bordura di prova").first()).toBeVisible();
+    expect((await page.request.delete(`/api/projects/${created.id}/share`)).status()).toBe(204);
+    expect((await guest.request.get(`/api/shared/${shareToken}`)).status()).toBe(404);
+    await other.close();
+  });
+  test("dopo il logout chi usa lo stesso PC non vede il giardino di prima", async ({ page }) => {
+    test.fail(true, "MEDIA: il logout non svuota i progetti salvati in localStorage");
+    await register(page);
+    await openEditor(page);
+    await drawBed(page);
+    await expect
+      .poll(async () => (await (await page.request.get("/api/projects")).json()).length, { timeout: 15_000 })
+      .toBeGreaterThan(0);
+    await page.goto("/account");
+    await logout(page);
+    expect(await beds(page)).toBe(0);
+  });
+});
+
+test.describe("telefono", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  for (const path of ["/", "/piante", "/gardencanvas", "/registrati", "/prezzi"]) {
+    test(`${path} non scorre in orizzontale`, async ({ page }) => {
+      await page.goto(path);
+      await page.waitForTimeout(800);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+    });
+  }
+});
