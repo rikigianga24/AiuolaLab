@@ -3,7 +3,7 @@
 // browser; con l'account vengono salvate anche sul server.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { accountApi, authApi, getHealth } from "./api.js";
-import { forgetLocalData, restoreFromAccount, saveBeforeLogout } from "./projects.js";
+import { claimLocalData, forgetLocalData, restoreFromAccount, saveBeforeLogout } from "./projects.js";
 import { load, save } from "./storage.js";
 
 const SETTINGS_KEY = "aiuolalab.settings";
@@ -44,6 +44,11 @@ export function SessionProvider({ children }) {
     }
     try {
       const { user: u } = await authApi.me();
+      // i dati nel browser sono di un altro account (sessione scaduta)?
+      if (claimLocalData(u?.id ?? null)) {
+        window.location.reload();
+        return;
+      }
       // prima di mostrare l'utente: le pagine leggono i progetti dal browser
       if (u) await restoreFromAccount(u.id).catch(() => {});
       setUser(u);

@@ -188,6 +188,41 @@ test.describe("uscita senza perdere lavoro", () => {
   });
 });
 
+test.describe("sessione scaduta su un computer condiviso", () => {
+  // scaduta la sessione, l'app mette da parte i dati e ricarica la pagina una volta
+  async function expireSession(page, context) {
+    await context.clearCookies();
+    let loads = 0;
+    const count = () => loads++;
+    page.on("load", count);
+    await page.goto("/privacy");
+    await expect.poll(() => loads).toBeGreaterThanOrEqual(2);
+    page.off("load", count);
+    await expect(page.locator(".nav-login")).toBeAttached();
+  }
+
+  test("chi arriva dopo non vede il giardino di prima, e chi l'ha disegnato lo ritrova", async ({ page, context }) => {
+    const first = await register(page);
+    await openEditor(page);
+    await drawBed(page);
+    await expect.poll(async () => (await (await page.request.get("/api/projects")).json()).length).toBe(1);
+    await expireSession(page, context);
+    expect(await beds(page)).toBe(0);
+
+    await register(page);
+    await openEditor(page);
+    expect(await beds(page)).toBe(0);
+    expect(await (await page.request.get("/api/projects")).json()).toEqual([]);
+
+    await expireSession(page, context);
+    await page.goto("/accedi");
+    await page.locator("#email").fill(first);
+    await page.locator("#password").fill(password);
+    await page.locator(".auth-submit").click();
+    await expect.poll(() => beds(page)).toBe(1);
+  });
+});
+
 test.describe("telefono", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   for (const path of ["/", "/piante", "/gardencanvas", "/registrati", "/prezzi"]) {

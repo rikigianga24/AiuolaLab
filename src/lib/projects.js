@@ -124,7 +124,49 @@ export async function getProjectStore() {
 
 const TYPES = Object.keys(ENVIRONMENTS);
 const RESTORED_KEY = "aiuolalab.ripristinatoPer";
+// di quale account sono i progetti e le impostazioni in questo browser
+const DATA_OF_KEY = "aiuolalab.datiDi";
 const dirtyKey = (type) => `${currentKey(type)}.daSalvare`;
+const personalKeys = () => [RESTORED_KEY, "aiuolalab.settings", `${CURRENT_KEY}.env`, ...TYPES.flatMap((t) => [currentKey(t), dirtyKey(t)])];
+
+/**
+ * Da chiamare ogni volta che si sa chi è collegato (null = nessuno). Se i dati
+ * nel browser sono di un altro account, per esempio perché la sua sessione è
+ * scaduta, li mette da parte per quando tornerà lui. Restituisce true se la
+ * pagina va ricaricata, perché ha in memoria i dati di prima.
+ */
+export function claimLocalData(userId) {
+  const owner = load(DATA_OF_KEY, null);
+  if (owner === userId) return false;
+  let changed = false;
+  try {
+    if (owner) {
+      const aside = {};
+      for (const k of personalKeys()) {
+        const v = localStorage.getItem(k);
+        if (v !== null) aside[k] = v;
+        localStorage.removeItem(k);
+      }
+      localStorage.setItem(`aiuolalab.sospeso.${owner}`, JSON.stringify(aside));
+      localStorage.removeItem(DATA_OF_KEY);
+      changed = true;
+    }
+    if (userId) {
+      const stashKey = `aiuolalab.sospeso.${userId}`;
+      const mine = load(stashKey, null);
+      const inUse = TYPES.some((t) => loadCurrent(t).beds.length > 0);
+      if (mine && !inUse) {
+        for (const [k, v] of Object.entries(mine)) localStorage.setItem(k, v);
+        changed = true;
+      }
+      localStorage.removeItem(stashKey);
+      save(DATA_OF_KEY, userId);
+    }
+  } catch {
+    /* memoria del browser non disponibile */
+  }
+  return changed;
+}
 
 /** Segna se il progetto aperto ha modifiche che il server non ha ancora. */
 export const setDirty = (type, dirty) => save(dirtyKey(type), dirty);
@@ -145,7 +187,7 @@ export async function saveBeforeLogout() {
 /** Toglie dal browser i progetti e le impostazioni di chi è uscito. */
 export function forgetLocalData() {
   // ownerKey resta: è del dispositivo, serve ai progetti salvati senza account
-  const keys = [RESTORED_KEY, "aiuolalab.settings", `${CURRENT_KEY}.env`, ...TYPES.flatMap((t) => [currentKey(t), dirtyKey(t)])];
+  const keys = [...personalKeys(), DATA_OF_KEY];
   try {
     keys.forEach((k) => localStorage.removeItem(k));
   } catch {
