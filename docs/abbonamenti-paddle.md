@@ -72,7 +72,9 @@ L'ambiente di prova è identico a quello vero, ma i pagamenti sono finti.
 
 - **Ricevute, IVA e rimborsi** li gestisce Paddle: li vedi nel suo pannello, alla voce *Transactions*.
 - **Recesso entro 14 giorni.** Il sito disdice e chiede il rimborso a Paddle in automatico. All'indirizzo `SUPPORT_EMAIL` arriva un'email per ogni recesso.
-  - Se l'email dice «DA RIMBORSARE A MANO», apri la transazione su Paddle e fai il rimborso da lì.
+  - Se Paddle non risponde, il server riprova ogni 10 minuti (tabella `billing_jobs`). Se dopo un giorno il rimborso non c'è, fallo a mano dalla transazione su Paddle.
+  - Il rimborso automatico vale una volta per cliente. I recessi successivi arrivano dalla pagina Contatti: disdici e rimborsa a mano da Paddle.
+- **Pagamenti che il sito rifiuta.** Un abbonamento pagato con un'email diversa da quella dell'account, un secondo abbonamento mentre il primo è attivo o un pagamento arrivato dopo la cancellazione dell'account vengono disdetti e rimborsati in automatico.
 - **Regalare Premium** a qualcuno: in Supabase, tabella `users`, metti `premium` nella colonna `plan`. Non serve un abbonamento.
 - **Non modificare a mano la tabella `subscriptions`**: la aggiorna Paddle con i suoi avvisi.
 - **Cambiare prezzo:**

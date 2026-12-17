@@ -296,7 +296,8 @@ export function TermsPage() {
           dichiarazione esplicita, per esempio: «Con la presente notifico il recesso dal mio contratto per l'abbonamento Premium di
           AiuolaLab sottoscritto il [data], account [email], [nome e cognome], [data della richiesta]». L'abbonamento termina subito
           e ti rimborsiamo <strong>l'intero importo</strong>, anche se hai già usato Premium, entro 14 giorni dalla richiesta e con
-          lo stesso metodo di pagamento, senza costi. Ti confermiamo il recesso via email.
+          lo stesso metodo di pagamento, senza costi. Ti confermiamo il recesso via email. Il pulsante con rimborso automatico è
+          disponibile una volta: per recedere da un abbonamento successivo basta la dichiarazione via email, con gli stessi diritti.
         </li>
         <li>
           <strong>Pagamento non riuscito.</strong> Se un rinnovo non va a buon fine, Paddle riprova per alcuni giorni e ti avvisa. In
