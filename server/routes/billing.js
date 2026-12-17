@@ -3,8 +3,11 @@ import { Router } from "express";
 import { z } from "zod";
 import { rateLimit, requireUser } from "../auth.js";
 import {
+  CustomerError,
   billingEnabled,
+  ensureCustomer,
   latestSubscription,
+  runBillingJobs,
   paddleRequest,
   processEvent,
   saveSubscription,
@@ -46,6 +49,8 @@ export async function billingWebhook(req, res) {
     if (!rowCount) return res.json({ ok: true, duplicate: true });
     try {
       const what = await processEvent(event);
+      // eventuali disdette e rimborsi partono subito, senza far aspettare Paddle
+      runBillingJobs();
       console.log(`[pagamenti] ${event.event_type}: ${what}`);
     } catch (err) {
       // non segnato come ricevuto: Paddle lo rimanda più tardi
@@ -108,13 +113,14 @@ router.post("/checkout", requireBilling, limiter, async (req, res, next) => {
     await query("UPDATE users SET terms_version = $2, terms_accepted_at = now() WHERE id = $1", [req.user.id, TERMS_VERSION]);
     let transaction;
     try {
+      const customerId = await ensureCustomer(req.user);
       ({ data: transaction } = await paddleRequest("POST", "/transactions", {
         items: [{ price_id: config.paddle.prices[body.data.interval], quantity: 1 }],
-        // chi si è già abbonato in passato resta lo stesso cliente su Paddle
-        ...(current?.customer_id ? { customer_id: current.customer_id } : {}),
+        customer_id: customerId,
         custom_data: { user_id: req.user.id },
       }));
     } catch (err) {
+      if (err instanceof CustomerError) return res.status(err.status).json({ error: err.message });
       return paddleFailure(res, err, "checkout");
     }
     res.json({ transactionId: transaction.id, email: req.user.email });
@@ -128,7 +134,13 @@ router.post("/portal", requireBilling, limiter, async (req, res, next) => {
   try {
     const row = await latestSubscription(req.user.id);
     if (!row) return res.status(404).json({ error: "Nessun abbonamento trovato." });
+    // il portale apre tutto quello che c'è sotto quel cliente Paddle (fatture,
+    // carte): solo se è il cliente di questo account e ha ancora la sua email
+    const denied = () => res.status(403).json({ error: "Non possiamo aprire il portale dei pagamenti da questo account. Scrivici dalla pagina Contatti." });
+    if (!req.user.email_verified_at || !req.user.paddle_customer_id || row.customer_id !== req.user.paddle_customer_id) return denied();
     try {
+      const { data: customer } = await paddleRequest("GET", `/customers/${encodeURIComponent(row.customer_id)}`);
+      if (customer.email?.toLowerCase() !== req.user.email) return denied();
       const { data } = await paddleRequest("POST", `/customers/${encodeURIComponent(row.customer_id)}/portal-sessions`, { subscription_ids: [row.id] });
       const links = data.urls?.subscriptions?.[0] ?? {};
       res.json({ url: data.urls?.general?.overview, paymentMethodUrl: links.update_subscription_payment_method ?? null });
@@ -179,19 +191,18 @@ router.post("/withdraw", requireBilling, limiter, async (req, res, next) => {
   try {
     const row = await latestSubscription(req.user.id);
     if (!row || !subscriptionView(row).canWithdraw) {
-      return res.status(400).json({ error: "Il recesso è possibile entro 14 giorni dall'inizio dell'abbonamento." });
+      const error = row && subscriptionView(row).withdrawByContact
+        ? "Hai già usato una volta il recesso con rimborso automatico: per recedere di nuovo scrivici dalla pagina Contatti."
+        : "Il recesso è possibile entro 14 giorni dall'inizio dell'abbonamento.";
+      return res.status(400).json({ error });
     }
-    let result;
+    let refunded;
     try {
-      result = await withdrawSubscription(row);
+      refunded = await withdrawSubscription(row);
     } catch (err) {
       return paddleFailure(res, err, "recesso");
     }
     const when = new Date().toLocaleString("it-IT", { timeZone: "Europe/Rome", dateStyle: "long", timeStyle: "short" });
-    if (result.failed.length) {
-      console.error("[pagamenti] rimborsi da fare a mano:", result.failed.join("; "));
-      reportError(new Error(`Rimborso non riuscito per ${row.id}: ${result.failed.join("; ")}`), "pagamenti-rimborso");
-    }
     // conferma su supporto durevole (email), come chiede il Codice del Consumo
     if (mailEnabled()) {
       await sendMail(
@@ -199,7 +210,7 @@ router.post("/withdraw", requireBilling, limiter, async (req, res, next) => {
         "Recesso dall'abbonamento Premium",
         emailLayout({
           title: "Abbiamo ricevuto il tuo recesso",
-          intro: `Il ${when} hai esercitato il diritto di recesso dall'abbonamento Premium di AiuolaLab. L'abbonamento è terminato e non ti verrà più addebitato nulla. Il rimborso completo è stato chiesto a Paddle, che gestisce i pagamenti: arriva sullo stesso metodo di pagamento, di solito entro 5-10 giorni lavorativi. Il tuo account e i tuoi progetti restano, con il piano Gratis.`,
+          intro: `Il ${when} hai esercitato il diritto di recesso dall'abbonamento Premium di AiuolaLab. L'abbonamento è terminato e non ti verrà più addebitato nulla. ${refunded ? "Il rimborso completo è stato chiesto a Paddle, che gestisce i pagamenti" : "Il rimborso completo verrà chiesto in automatico a Paddle, che gestisce i pagamenti"}: arriva sullo stesso metodo di pagamento, di solito entro 5-10 giorni lavorativi. Il tuo account e i tuoi progetti restano, con il piano Gratis.`,
           cta: { label: "Vai al tuo account", url: `${config.appUrl}/account` },
           footer: "Ricevi questa email perché hai chiesto il recesso dal tuo account AiuolaLab.",
         }),
@@ -209,15 +220,15 @@ router.post("/withdraw", requireBilling, limiter, async (req, res, next) => {
           config.supportEmail,
           `Recesso Premium: ${req.user.email}`,
           {
-            text: `Recesso il ${when}\nAccount: ${req.user.id} (${req.user.email})\nAbbonamento Paddle: ${row.id}\nRimborsi chiesti: ${result.refunded}\n${result.failed.length ? `DA RIMBORSARE A MANO su Paddle: ${result.failed.join("; ")}` : "Nessun intervento necessario."}`,
-            html: `<p>Recesso il ${when}</p><p>Account: ${req.user.id}<br>Abbonamento Paddle: ${row.id}<br>Rimborsi chiesti: ${result.refunded}</p>${result.failed.length ? "<p><strong>Rimborso da fare a mano su Paddle</strong> (vedi i log del server).</p>" : ""}`,
+            text: `Recesso il ${when}\nAccount: ${req.user.id} (${req.user.email})\nAbbonamento Paddle: ${row.id}\n${refunded ? "Rimborso chiesto, nessun intervento necessario." : "Rimborso non ancora riuscito: il server riprova da solo. Se tra un giorno non lo vedi su Paddle, fallo a mano."}`,
+            html: `<p>Recesso il ${when}</p><p>Account: ${req.user.id}<br>Abbonamento Paddle: ${row.id}</p><p>${refunded ? "Rimborso chiesto, nessun intervento necessario." : "<strong>Rimborso non ancora riuscito</strong>: il server riprova da solo. Se tra un giorno non lo vedi su Paddle, fallo a mano."}</p>`,
           },
         ).catch(() => {});
       }
     }
     res.json({
       subscription: subscriptionView(await latestSubscription(req.user.id)),
-      refundRequested: result.refunded > 0 && !result.failed.length,
+      refundRequested: refunded,
     });
   } catch (err) {
     next(err);

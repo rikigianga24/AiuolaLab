@@ -155,6 +155,29 @@ CREATE TABLE IF NOT EXISTS subscriptions (
 );
 CREATE INDEX IF NOT EXISTS subscriptions_user_idx ON subscriptions (user_id);
 
+-- Il cliente Paddle dell'utente, creato dal server. Un abbonamento si collega
+-- a un account solo se arriva per questo cliente: al checkout chiunque può
+-- scrivere l'email di un altro, e Paddle riusa il cliente con quell'email.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS paddle_customer_id TEXT UNIQUE;
+-- false se l'abbonamento è passato a un prezzo che non è Premium.
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS premium BOOLEAN NOT NULL DEFAULT true;
+
+-- Abbonamenti da disdire e rimborsare (recessi, doppioni, pagamenti senza un
+-- account a cui collegarli). Restano qui finché Paddle non ha fatto tutto.
+CREATE TABLE IF NOT EXISTS billing_jobs (
+  subscription_id  TEXT PRIMARY KEY,
+  reason           TEXT NOT NULL,
+  stage            TEXT NOT NULL DEFAULT 'disdetta',  -- disdetta, rimborso, fatto
+  attempts         INTEGER NOT NULL DEFAULT 0,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Clienti Paddle che hanno già usato il recesso con rimborso automatico.
+CREATE TABLE IF NOT EXISTS self_withdrawals (
+  customer_id  TEXT PRIMARY KEY,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Avvisi di Paddle già ricevuti: Paddle può mandare lo stesso più volte.
 CREATE TABLE IF NOT EXISTS billing_events (
   event_id     TEXT PRIMARY KEY,
@@ -178,6 +201,8 @@ ALTER TABLE ai_usage ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ai_cache ENABLE ROW LEVEL SECURITY;
 ALTER TABLE subscriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE billing_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE billing_jobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE self_withdrawals ENABLE ROW LEVEL SECURITY;
 
 -- Pulizia periodica (eseguita all'avvio).
 DELETE FROM sessions WHERE expires_at < now();

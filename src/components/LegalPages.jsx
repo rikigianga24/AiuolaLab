@@ -121,6 +121,7 @@ export function PrivacyPage() {
       <ul>
         <li>Account e progetti: finché non cancelli l'account.</li>
         <li>Dati dell'abbonamento: finché non cancelli l'account. Paddle conserva i dati dei pagamenti e le ricevute per il tempo previsto dalle leggi fiscali.</li>
+        <li>Se usi il recesso con rimborso automatico: il codice cliente assegnato da Paddle (senza nome né email), anche dopo la cancellazione dell'account, per sapere che il rimborso automatico è già stato usato.</li>
         <li>Sessioni di accesso: 30 giorni.</li>
         <li>Uso del consulente IA: conteggio delle proposte e dei token per 90 giorni; per 48 ore anche un'impronta cifrata dell'email, che resta fino alla scadenza anche se cancelli l'account e serve solo a impedire che la quota venga azzerata registrandosi di nuovo.</li>
         <li>Registro delle notifiche inviate: 13 mesi.</li>

@@ -248,6 +248,14 @@ function BillingCard() {
           </button>
         </div>
       )}
+      {active && sub.withdrawByContact && features.billing && (
+        <div className="billing-box">
+          <p>
+            <strong>Diritto di recesso.</strong> Hai già usato una volta il rimborso automatico: per recedere entro il {dateLabel(sub.withdrawUntil)}{" "}
+            scrivici dalla pagina <Link to="/contatti">Contatti</Link>.
+          </p>
+        </div>
+      )}
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 
       {confirm === "cancel" && (
@@ -274,7 +282,7 @@ function BillingCard() {
                 r,
                 r.refundRequested
                   ? "Recesso registrato. Il rimborso completo è stato chiesto a Paddle: arriva di solito entro 5-10 giorni lavorativi."
-                  : "Recesso registrato e abbonamento terminato. Il rimborso verrà completato da noi a mano nei prossimi giorni: ti scriveremo via email.",
+                  : "Recesso registrato e abbonamento terminato. Paddle in questo momento non risponde: la richiesta di rimborso riparte da sola, non devi fare altro.",
               );
             })
           }

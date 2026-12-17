@@ -10,7 +10,9 @@
 // I dati della carta non passano mai da qui.
 import crypto from "node:crypto";
 import { config } from "./config.js";
-import { hasDatabase, query } from "./db.js";
+import { hasDatabase, query, transaction } from "./db.js";
+import { reportError } from "./monitor.js";
+import { mailEnabled } from "./notify.js";
 import { PRICES } from "../src/lib/plans.js";
 
 export const billingEnabled = () => config.paddle.enabled && hasDatabase();
@@ -31,7 +33,7 @@ export const WITHDRAW_DAYS = 14;
  * Gli stati sono scritti qui, non arrivano mai dall'esterno.
  */
 export const premiumSql = (alias = "u") =>
-  `EXISTS (SELECT 1 FROM subscriptions b WHERE b.user_id = ${alias}.id
+  `EXISTS (SELECT 1 FROM subscriptions b WHERE b.user_id = ${alias}.id AND b.premium
      AND b.status IN (${ACTIVE_STATUSES.map((s) => `'${s}'`).join(", ")})
      AND (b.current_period_end IS NULL OR b.current_period_end > now() - interval '${GRACE_DAYS} days'))`;
 
@@ -107,6 +109,26 @@ export function subscriptionRow(sub) {
   };
 }
 
+/** Mette un abbonamento nella coda «disdici e rimborsa». */
+async function enqueue(run, id, reason, stage = "disdetta") {
+  await run("INSERT INTO billing_jobs (subscription_id, reason, stage) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", [id, reason, stage]);
+}
+
+/**
+ * Perché questo abbonamento non può essere collegato all'utente indicato,
+ * oppure null se può.
+ */
+async function refusal(run, r, userId) {
+  const { rows } = await run("SELECT paddle_customer_id FROM users WHERE id = $1", [userId]);
+  if (!rows[0]) return "account_cancellato";
+  if (rows[0].paddle_customer_id !== r.customerId) return "cliente_diverso";
+  const { rowCount } = await run(
+    "SELECT 1 FROM subscriptions WHERE user_id = $1 AND id <> $2 AND premium AND status = ANY($3)",
+    [userId, r.id, ACTIVE_STATUSES],
+  );
+  return rowCount && ACTIVE_STATUSES.includes(r.status) ? "doppione" : null;
+}
+
 /**
  * Salva o aggiorna un abbonamento. Gli avvisi possono arrivare in disordine:
  * un aggiornamento più vecchio di quello già salvato viene ignorato.
@@ -115,46 +137,105 @@ export function subscriptionRow(sub) {
 export async function saveSubscription(sub, userIdHint = null) {
   const r = subscriptionRow(sub);
   if (!r.id || !r.customerId || !r.status) return;
-  // un abbonamento nuovo conta solo se è a uno dei due prezzi Premium; quelli
-  // già registrati si aggiornano comunque (per esempio se cambi listino)
   const premiumPrices = Object.values(config.paddle.prices).filter(Boolean);
-  if (!(sub.items ?? []).some((i) => premiumPrices.includes(i?.price?.id))) {
-    const { rowCount } = await query("SELECT 1 FROM subscriptions WHERE id = $1", [r.id]);
-    if (!rowCount) {
+  const priced = (sub.items ?? []).some((i) => premiumPrices.includes(i?.price?.id));
+  await transaction(async (client) => {
+    const run = (text, params) => client.query(text, params);
+    // un avviso alla volta: due abbonamenti arrivati insieme devono vedersi
+    await run("SELECT pg_advisory_xact_lock(4812002)");
+    const { rows } = await run("SELECT user_id, price_id, premium FROM subscriptions WHERE id = $1", [r.id]);
+    const existing = rows[0];
+    if (!existing && !priced) {
       console.warn(`[pagamenti] abbonamento ${r.id} ignorato: il prezzo ${r.priceId} non è Premium`);
       return;
     }
-  }
-  const userId = r.userId ?? (UUID.test(userIdHint ?? "") ? userIdHint : null);
-  await query(
-    `INSERT INTO subscriptions (id, user_id, customer_id, status, price_id, billing_interval, started_at,
-                                current_period_end, cancel_at, provider_updated_at)
-     VALUES ($1, (SELECT id FROM users WHERE id = $2::uuid), $3, $4, $5, $6, $7, $8, $9, $10)
-     ON CONFLICT (id) DO UPDATE SET
-       user_id = COALESCE(EXCLUDED.user_id, subscriptions.user_id),
-       customer_id = EXCLUDED.customer_id,
-       status = EXCLUDED.status,
-       price_id = EXCLUDED.price_id,
-       billing_interval = EXCLUDED.billing_interval,
-       started_at = COALESCE(subscriptions.started_at, EXCLUDED.started_at),
-       current_period_end = EXCLUDED.current_period_end,
-       cancel_at = EXCLUDED.cancel_at,
-       provider_updated_at = EXCLUDED.provider_updated_at,
-       updated_at = now()
-     WHERE subscriptions.provider_updated_at IS NULL OR EXCLUDED.provider_updated_at IS NULL
-        OR EXCLUDED.provider_updated_at >= subscriptions.provider_updated_at`,
-    [r.id, userId, r.customerId, r.status, r.priceId, r.interval, r.startedAt, r.currentPeriodEnd, r.cancelAt, r.providerUpdatedAt],
-  );
+    let userId = existing?.user_id ?? null;
+    const claimed = r.userId ?? (UUID.test(userIdHint ?? "") ? userIdHint : null);
+    if (!userId && claimed) {
+      const reason = await refusal(run, r, claimed);
+      if (reason) {
+        console.warn(`[pagamenti] abbonamento ${r.id} non collegato (${reason}): verrà disdetto e rimborsato`);
+        await enqueue(run, r.id, reason);
+        return;
+      }
+      userId = claimed;
+    }
+    // Premium: a un prezzo Premium, oppure allo stesso prezzo con cui era già
+    // Premium (chi è abbonato da prima di un cambio di listino)
+    const premium = priced || Boolean(existing?.premium && existing.price_id === r.priceId);
+    await run(
+      `INSERT INTO subscriptions (id, user_id, customer_id, status, price_id, billing_interval, started_at,
+                                  current_period_end, cancel_at, provider_updated_at, premium)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       ON CONFLICT (id) DO UPDATE SET
+         user_id = COALESCE(subscriptions.user_id, EXCLUDED.user_id),
+         customer_id = EXCLUDED.customer_id,
+         status = EXCLUDED.status,
+         price_id = EXCLUDED.price_id,
+         premium = EXCLUDED.premium,
+         billing_interval = EXCLUDED.billing_interval,
+         started_at = COALESCE(subscriptions.started_at, EXCLUDED.started_at),
+         current_period_end = EXCLUDED.current_period_end,
+         cancel_at = EXCLUDED.cancel_at,
+         provider_updated_at = EXCLUDED.provider_updated_at,
+         updated_at = now()
+       WHERE subscriptions.provider_updated_at IS NULL OR EXCLUDED.provider_updated_at IS NULL
+          OR EXCLUDED.provider_updated_at >= subscriptions.provider_updated_at`,
+      [r.id, userId, r.customerId, r.status, r.priceId, r.interval, r.startedAt, r.currentPeriodEnd, r.cancelAt, r.providerUpdatedAt, premium],
+    );
+  });
 }
 
 /** Ultimo abbonamento dell'utente (attivo se c'è, altrimenti il più recente). */
 export async function latestSubscription(userId) {
   const { rows } = await query(
-    `SELECT * FROM subscriptions WHERE user_id = $1
-     ORDER BY (status = ANY($2)) DESC, created_at DESC LIMIT 1`,
+    `SELECT s.*, EXISTS (SELECT 1 FROM self_withdrawals w WHERE w.customer_id = s.customer_id) AS withdrawal_used
+     FROM subscriptions s WHERE s.user_id = $1
+     ORDER BY (s.status = ANY($2)) DESC, s.created_at DESC LIMIT 1`,
     [userId, ACTIVE_STATUSES],
   );
   return rows[0] ?? null;
+}
+
+// ---------- cliente Paddle dell'utente ----------
+
+/** Errore da mostrare così com'è all'utente. */
+export class CustomerError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/**
+ * L'id del cliente Paddle dell'utente; la prima volta lo crea. Se su Paddle
+ * esiste già un cliente con quell'email lo si collega solo a chi ha
+ * confermato l'indirizzo con il link ricevuto, e solo se non è di un altro account.
+ */
+export async function ensureCustomer(user, { fetchImpl } = {}) {
+  if (user.paddle_customer_id) return user.paddle_customer_id;
+  if (!user.email_verified_at) throw new CustomerError("Prima di abbonarti conferma il tuo indirizzo email: trovi il link nella pagina Account.", 403);
+  const contact = "Non riusciamo ad attivare i pagamenti per questa email. Scrivici dalla pagina Contatti e lo sistemiamo.";
+  let id;
+  try {
+    ({ data: { id } } = await paddleRequest("POST", "/customers", { email: user.email }, { fetchImpl }));
+  } catch (err) {
+    if (err.code !== "customer_already_exists") throw err;
+    if (!mailEnabled()) throw new CustomerError(contact, 409);
+    const { data } = await paddleRequest("GET", `/customers?email=${encodeURIComponent(user.email)}`, null, { fetchImpl });
+    id = (data ?? []).find((c) => c.email?.toLowerCase() === user.email && c.status !== "archived")?.id;
+    if (!id) throw new CustomerError(contact, 409);
+  }
+  try {
+    const { rows } = await query(
+      "UPDATE users SET paddle_customer_id = COALESCE(paddle_customer_id, $2) WHERE id = $1 RETURNING paddle_customer_id",
+      [user.id, id],
+    );
+    return rows[0].paddle_customer_id;
+  } catch (err) {
+    if (err.code === "23505") throw new CustomerError(contact, 409);
+    throw err;
+  }
 }
 
 /** Cosa vede il browser dell'abbonamento. */
@@ -172,7 +253,9 @@ export function subscriptionView(row, now = Date.now()) {
     cancelAt: row.cancel_at,
     withdrawnAt: row.withdrawn_at,
     withdrawUntil: withdrawUntil?.toISOString() ?? null,
-    canWithdraw: active && !row.withdrawn_at && withdrawUntil != null && withdrawUntil.getTime() > now,
+    canWithdraw: active && !row.withdrawn_at && !row.withdrawal_used && withdrawUntil != null && withdrawUntil.getTime() > now,
+    // il rimborso automatico vale una volta: dopo, il recesso si chiede scrivendoci
+    withdrawByContact: active && !row.withdrawn_at && Boolean(row.withdrawal_used) && withdrawUntil != null && withdrawUntil.getTime() > now,
   };
 }
 
@@ -217,37 +300,85 @@ export async function cancelAllForUser(userId, { fetchImpl } = {}) {
   return rows.length;
 }
 
+// ---------- coda «disdici e rimborsa» ----------
+
+async function runJob(job, { fetchImpl } = {}) {
+  const id = job.subscription_id;
+  const path = `/subscriptions/${encodeURIComponent(id)}`;
+  if (job.stage === "disdetta") {
+    const { data: sub } = await paddleRequest("GET", path, null, { fetchImpl });
+    if (sub.status === "canceled") {
+      // già chiuso quando l'account è stato cancellato: non c'è niente da rimborsare
+      if (job.reason === "account_cancellato") {
+        await query("UPDATE billing_jobs SET stage = 'fatto' WHERE subscription_id = $1", [id]);
+        return true;
+      }
+    } else {
+      await paddleRequest("POST", `${path}/cancel`, { effective_from: "immediately" }, { fetchImpl });
+    }
+    await query("UPDATE billing_jobs SET stage = 'rimborso' WHERE subscription_id = $1", [id]);
+  }
+  const { data: transactions } = await paddleRequest("GET", `/transactions?subscription_id=${encodeURIComponent(id)}&status=completed,billed`, null, { fetchImpl });
+  // il pagamento può non risultare ancora: si riprova, per un paio di giorni
+  if (!transactions?.length) {
+    if (Date.now() - new Date(job.created_at).getTime() < 2 * 86400000) return false;
+  }
+  for (const t of transactions ?? []) {
+    // se un tentativo precedente era arrivato fin qui, il rimborso c'è già
+    const { data: done } = await paddleRequest("GET", `/adjustments?transaction_id=${encodeURIComponent(t.id)}&action=refund`, null, { fetchImpl });
+    if ((done ?? []).some((a) => a.status !== "rejected")) continue;
+    await paddleRequest("POST", "/adjustments", { action: "refund", type: "full", transaction_id: t.id, reason: job.reason === "recesso" ? "Recesso entro 14 giorni (Codice del Consumo)" : `Abbonamento non attivabile (${job.reason})` }, { fetchImpl });
+  }
+  await query("UPDATE billing_jobs SET stage = 'fatto' WHERE subscription_id = $1", [id]);
+  return true;
+}
+
+let jobsQueue = Promise.resolve();
+
+/** Lavora la coda, un giro alla volta. Non lancia: quello che non riesce si riprova. */
+export function runBillingJobs(opts = {}) {
+  const turn = jobsQueue.then(async () => {
+    const { rows } = await query("SELECT * FROM billing_jobs WHERE stage <> 'fatto'");
+    for (const job of rows) {
+      try {
+        await runJob(job, opts);
+      } catch (err) {
+        console.error(`[pagamenti] ${job.reason} ${job.subscription_id}, da riprovare:`, err.message);
+        // un avviso subito e uno se dopo qualche ora non si è ancora risolto
+        if (job.attempts === 0 || job.attempts === 30) reportError(err, `pagamenti-${job.reason}`);
+      }
+      await query("UPDATE billing_jobs SET attempts = attempts + 1 WHERE subscription_id = $1", [job.subscription_id]);
+    }
+  });
+  jobsQueue = turn.catch((err) => console.error("[pagamenti] coda rimborsi:", err.message));
+  return jobsQueue;
+}
+
 /**
  * Recesso entro 14 giorni: disdetta immediata e rimborso completo di quanto
- * pagato. I rimborsi su Paddle vengono approvati da Paddle (di solito in
- * poche ore). Restituisce quanti rimborsi sono stati chiesti e quali no.
+ * pagato. Chiuso l'abbonamento, il rimborso passa dalla coda: se Paddle non
+ * risponde si riprova da soli. Restituisce true se è già stato chiesto.
  */
 export async function withdrawSubscription(row, { fetchImpl } = {}) {
-  const { data } = await paddleRequest("POST", `/subscriptions/${encodeURIComponent(row.id)}/cancel`, { effective_from: "immediately" }, { fetchImpl });
-  await saveSubscription(data);
-  await query("UPDATE subscriptions SET withdrawn_at = now() WHERE id = $1", [row.id]);
-  const { data: transactions } = await paddleRequest(
-    "GET",
-    `/transactions?subscription_id=${encodeURIComponent(row.id)}&status=completed,billed`,
-    null,
-    { fetchImpl },
-  );
-  let refunded = 0;
-  const failed = [];
-  for (const t of transactions ?? []) {
-    try {
-      await paddleRequest(
-        "POST",
-        "/adjustments",
-        { action: "refund", type: "full", transaction_id: t.id, reason: "Recesso entro 14 giorni (Codice del Consumo)" },
-        { fetchImpl },
-      );
-      refunded++;
-    } catch (err) {
-      failed.push(`${t.id}: ${err.message}`);
-    }
+  const path = `/subscriptions/${encodeURIComponent(row.id)}`;
+  let data;
+  try {
+    ({ data } = await paddleRequest("POST", `${path}/cancel`, { effective_from: "immediately" }, { fetchImpl }));
+  } catch (err) {
+    // la risposta di un tentativo precedente può essersi persa
+    ({ data } = await paddleRequest("GET", path, null, { fetchImpl }).catch(() => ({})));
+    if (data?.status !== "canceled") throw err;
   }
-  return { refunded, failed };
+  await transaction(async (client) => {
+    const run = (text, params) => client.query(text, params);
+    await run("UPDATE subscriptions SET withdrawn_at = now() WHERE id = $1", [row.id]);
+    await run("INSERT INTO self_withdrawals (customer_id) VALUES ($1) ON CONFLICT DO NOTHING", [row.customer_id]);
+    await enqueue(run, row.id, "recesso", "rimborso");
+  });
+  await saveSubscription(data);
+  await runBillingJobs({ fetchImpl });
+  const { rows } = await query("SELECT stage FROM billing_jobs WHERE subscription_id = $1", [row.id]);
+  return rows[0]?.stage === "fatto";
 }
 
 /**
