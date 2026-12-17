@@ -122,7 +122,7 @@ before(async () => {
     PADDLE_PRICE_YEARLY: "pri_anno",
   });
   for (const k of ["SMTP_HOST", "BREVO_API_KEY", "PADDLE_ENV", "SENTRY_DSN"]) process.env[k] = "";
-  globalThis.fetch = async (input, opts) => {
+  globalThis.fetch = async (input) => {
     if (String(input).startsWith("https://generativelanguage.googleapis.com/")) {
       gemini.calls += 1;
       await new Promise((r) => setTimeout(r, gemini.delayMs));
