@@ -156,8 +156,9 @@ export function claimLocalData(userId) {
       const mine = load(stashKey, null);
       const inUse = TYPES.some((t) => loadCurrent(t).beds.length > 0);
       if (mine && !inUse) {
+        // niente ricaricamento: si è appena fatto l'accesso, e ricaricando si
+        // perderebbe la pagina a cui si stava andando
         for (const [k, v] of Object.entries(mine)) localStorage.setItem(k, v);
-        changed = true;
       }
       localStorage.removeItem(stashKey);
       save(DATA_OF_KEY, userId);

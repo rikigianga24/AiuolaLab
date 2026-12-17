@@ -1,5 +1,7 @@
+/* global process */
 // I percorsi che, se si rompono, fanno perdere utenti o dati.
 import { expect, test } from "@playwright/test";
+import pg from "pg";
 import crypto from "node:crypto";
 
 const password = crypto.randomBytes(12).toString("hex");
@@ -220,6 +222,45 @@ test.describe("sessione scaduta su un computer condiviso", () => {
     await page.locator("#password").fill(password);
     await page.locator(".auth-submit").click();
     await expect.poll(() => beds(page)).toBe(1);
+  });
+});
+
+test.describe("link ricevuti per email", () => {
+  // in questi test le email sono spente: il link lo creo direttamente nel database
+  async function linkToken(email, purpose) {
+    const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+    await db.connect();
+    const token = crypto.randomUUID();
+    await db.query("INSERT INTO auth_tokens SELECT $1, id, $3, now() + interval '1 hour' FROM users WHERE email = $2", [
+      crypto.createHash("sha256").update(token).digest("hex"), email, purpose,
+    ]);
+    await db.end();
+    return token;
+  }
+
+  test("la conferma dell'indirizzo chiede di accedere, poi si completa", async ({ page, context }) => {
+    const email = await register(page);
+    const token = await linkToken(email, "verify");
+    await context.clearCookies();
+    await page.goto(`/account?verifica=${token}`);
+    await expect(page.getByText(/Per confermare l'indirizzo accedi/)).toBeVisible();
+    await page.locator("#email").fill(email);
+    await page.locator("#password").fill(password);
+    const confirmed = page.waitForResponse((r) => r.url().endsWith("/api/auth/verify") && r.status() === 200);
+    await page.locator(".auth-submit").click();
+    await confirmed;
+  });
+
+  test("il reset mostra di chi è l'account e dopo chiede di accedere", async ({ page, context }) => {
+    const email = await register(page);
+    const token = await linkToken(email, "reset");
+    await context.clearCookies();
+    await page.goto(`/account?reset=${token}`);
+    await expect(page.getByText(/Stai scegliendo la password dell'account/)).toContainText(email);
+    await page.locator("#password").fill(`${password}-nuova`);
+    await page.locator(".auth-submit").click();
+    await expect(page.getByText(/Password salvata: ora accedi/)).toBeVisible();
+    expect((await (await page.request.get("/api/auth/me")).json()).user).toBeNull();
   });
 });
 
