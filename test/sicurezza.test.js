@@ -450,7 +450,6 @@ describe("consulente IA", { skip }, () => {
   });
   test(
     "il tetto giornaliero regge con più utenti nello stesso istante",
-    { todo: "MEDIA: tetto letto prima e riga inserita dopo, senza lock: utenti diversi in parallelo passano tutti" },
     async () => {
       const users = [];
       for (let i = 0; i < 12; i++) users.push(await newUser());
