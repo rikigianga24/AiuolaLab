@@ -13,6 +13,8 @@ import { GARDEN_STYLES } from "../../lib/gardenStyles";
 import FavButton from "../plants/FavButton";
 import PlantGallery from "../plants/PlantGallery";
 import { PRICE_TIERS, priceTier } from "../../lib/budget";
+import { useDragSource } from "../../hooks/usePlantDrag";
+import DragTip from "./DragTip";
 
 const EMPTY = { q: "", style: "", group: "", sunlight: "", watering: "", ph: "", color: "", season: "" };
 const STYLE_OPTIONS = Object.fromEntries(GARDEN_STYLES.map((s) => [s.id, s.name]));
@@ -33,7 +35,8 @@ function Select({ label, value, onChange, options, all = "Tutte" }) {
   );
 }
 
-export default function PlantCatalog({ selectedBed, onPickPlant }) {
+export default function PlantCatalog({ selectedBed, onPickPlant, onDragPlant }) {
+  const dragSource = useDragSource(onDragPlant);
   const [params] = useSearchParams();
   // "Progetta in questo stile" dalla pagina degli stili: catalogo già filtrato
   const [filters, setFilters] = useState(() => ({ ...EMPTY, style: STYLE_OPTIONS[params.get("stile")] ? params.get("stile") : "" }));
@@ -162,6 +165,8 @@ export default function PlantCatalog({ selectedBed, onPickPlant }) {
         </div>
       </details>
 
+      {onDragPlant && <DragTip />}
+
       {state.error && <p className="panel-error">{state.error}</p>}
 
       <ul className="plant-list">
@@ -171,7 +176,7 @@ export default function PlantCatalog({ selectedBed, onPickPlant }) {
           return (
             <li key={plant.id} className={`plant-item ${open ? "is-open" : ""}`}>
               <div className="plant-row-wrap">
-                <button className="plant-row" onClick={() => toggle(plant)} aria-expanded={open}>
+                <button className="plant-row" onClick={() => toggle(plant)} aria-expanded={open} {...dragSource(() => details[plant.id] ?? plant)}>
                   <img className="plant-icon" src={getIconUrl(iconTypeFor(plant), flowerHexes(plant), 96, plant.commonName)} alt="" />
                   <span className="plant-names">
                     <strong>{plant.commonName}</strong>

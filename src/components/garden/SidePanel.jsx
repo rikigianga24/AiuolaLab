@@ -72,9 +72,9 @@ export default function SidePanel({ isMobile, open, onOpenChange, tab, onTabChan
       <div className="panel-body" hidden={!expanded}>
         {tab === "piante" &&
           (environment === "vegetable" ? (
-            <CropCatalog selectedBed={props.selectedBed} onPickPlant={props.onPickPlant} onFillRows={props.onFillRows} />
+            <CropCatalog selectedBed={props.selectedBed} onPickPlant={props.onPickPlant} onDragPlant={props.onDragPlant} onFillRows={props.onFillRows} />
           ) : (
-            <PlantCatalog selectedBed={props.selectedBed} onPickPlant={props.onPickPlant} />
+            <PlantCatalog selectedBed={props.selectedBed} onPickPlant={props.onPickPlant} onDragPlant={props.onDragPlant} />
           ))}
         {tab === "fioritura" && (
           <BloomPanel project={props.project} bloom={props.bloom} onChange={props.onBloomChange} monthsOf={props.monthsOf} loading={props.bloomLoading} />

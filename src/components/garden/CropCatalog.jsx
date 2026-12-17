@@ -6,6 +6,8 @@ import PlantSafety from "./PlantSafety";
 import { Link } from "react-router-dom";
 import { favCrop, useFavorites } from "../../lib/favorites";
 import FavButton from "../plants/FavButton";
+import DragTip from "./DragTip";
+import { useDragSource } from "../../hooks/usePlantDrag";
 
 const ACTION_STYLE = {
   semenzaio: { label: "Semenzaio", color: "#b9a24a" },
@@ -50,7 +52,8 @@ function YearStrip({ crop }) {
 
 const names = (ids) => ids.map((id) => CROP_BY_ID[id]?.name.toLowerCase() ?? id).join(", ");
 
-export default function CropCatalog({ selectedBed, onPickPlant, onFillRows }) {
+export default function CropCatalog({ selectedBed, onPickPlant, onDragPlant, onFillRows }) {
+  const dragSource = useDragSource(onDragPlant);
   const month = new Date().getMonth() + 1;
   const [q, setQ] = useState("");
   const [onlyNow, setOnlyNow] = useState(true);
@@ -101,6 +104,8 @@ export default function CropCatalog({ selectedBed, onPickPlant, onFillRows }) {
       )}
       {!canFill && <p className="panel-note">Seleziona un'aiuola dell'orto per riempirla a file con un ortaggio.</p>}
 
+      {onDragPlant && <DragTip />}
+
       <ul className="plant-list">
         {list.map((crop) => {
           const open = openId === crop.id;
@@ -109,7 +114,12 @@ export default function CropCatalog({ selectedBed, onPickPlant, onFillRows }) {
           return (
             <li key={crop.id} className={`plant-item ${open ? "is-open" : ""}`}>
               <div className="plant-row-wrap">
-                <button className="plant-row" onClick={() => setOpenId(open ? null : crop.id)} aria-expanded={open}>
+                <button
+                  className="plant-row"
+                  onClick={() => setOpenId(open ? null : crop.id)}
+                  aria-expanded={open}
+                  {...dragSource(() => cropAsPlant(crop, varietyOf[crop.id] ?? null))}
+                >
                   <img className="plant-icon" src={getIconUrl(iconTypeFor({ cropId: crop.id }), crop.colors, 96, crop.name)} alt="" />
                   <span className="plant-names">
                     <strong>{crop.name}</strong>

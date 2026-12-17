@@ -3,6 +3,7 @@ import { useElementSize } from "../../hooks/useElementSize";
 import { useHistory } from "../../hooks/useHistory";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useBloomMonths } from "../../hooks/useBloomMonths";
+import { usePlantDrag } from "../../hooks/usePlantDrag";
 import { bloomSummary, monthsInRange, periodLabel } from "../../lib/bloom";
 import { autoLayout } from "../../lib/layout";
 import { pointInPolygon, polygonArea, segmentsCross } from "../../lib/geometry";
@@ -28,6 +29,7 @@ import { analyzeBed } from "../../lib/forecast";
 import StylePicker from "../StylePicker";
 import { tourDone } from "../../lib/tour";
 import { useConsent } from "../../lib/consent";
+import SaveStatus from "./SaveStatus";
 
 const SNAP_STEP = 0.05; // 5 cm
 
@@ -48,6 +50,15 @@ const HINTS = {
   pot: "Tocca il punto dove mettere il vaso (sul terrazzo o in giardino)",
   viewer: "Tocca il punto da cui guardi di solito l'aiuola: la finestra, la terrazza, il vialetto...",
 };
+
+// Stesso contenuto, a parte gli identificativi assegnati dal server.
+const SERVER_KEYS = new Set(["remoteId", "shareToken", "updatedAt"]);
+function sameContent(a, b) {
+  if (a === b) return true;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of keys) if (!SERVER_KEYS.has(k) && a[k] !== b[k]) return false;
+  return true;
+}
 
 function isSelfIntersecting(points) {
   const n = points.length;
@@ -100,26 +111,67 @@ export default function GardenPage() {
   }, [toast]);
 
   // Salvataggio automatico del progetto aperto nel browser e, con l'account,
-  // anche sul server.
+  // anche sul server. `saveState` alimenta l'indicatore sul disegno, così si
+  // vede che il lavoro è al sicuro (prima avveniva senza dirlo).
   const { user, settings } = useSession();
   const { patchAll } = history;
+  const [saveState, setSaveState] = useState({ status: "idle" });
+  // ultimo stato del progetto già al sicuro (caricato o salvato sul server)
+  const baseline = useRef(project);
+  const syncSeq = useRef(0);
+  // si sincronizza con l'account oppure se il progetto è condiviso con un link
+  // (così chi ha il link vede sempre l'ultima versione)
+  const wantsSync = Boolean((user || project.shareToken) && (project.beds.length || project.remoteId));
+
   useEffect(() => {
-    const t = setTimeout(() => saveCurrent(project), 400);
-    return () => clearTimeout(t);
-  }, [project]);
-  useEffect(() => {
-    // si sincronizza con l'account oppure se il progetto è condiviso con un link
-    // (così chi ha il link vede sempre l'ultima versione)
-    if (!(user || project.shareToken) || (!project.beds.length && !project.remoteId)) return;
     const t = setTimeout(() => {
-      syncProject(project)
-        .then((saved) => {
-          if (saved.remoteId && saved.remoteId !== project.remoteId) patchAll((p) => ({ ...p, remoteId: saved.remoteId }));
-        })
-        .catch(() => {});
-    }, 2500);
+      const ok = saveCurrent(project);
+      if (sameContent(project, baseline.current)) return;
+      if (!ok) setSaveState({ status: "full" });
+      else setSaveState((s) => (wantsSync ? (s.status === "saving" ? s : { status: "pending" }) : { status: "local" }));
+    }, 400);
     return () => clearTimeout(t);
-  }, [project, user, patchAll]);
+  }, [project, wantsSync]);
+
+  const syncNow = useCallback(
+    (p) => {
+      const seq = ++syncSeq.current;
+      setSaveState({ status: "saving" });
+      syncProject(p)
+        .then((saved) => {
+          // prima di patchAll: il remoteId appena arrivato non è una modifica da salvare
+          baseline.current = p;
+          if (saved.remoteId && saved.remoteId !== p.remoteId) patchAll((x) => ({ ...x, remoteId: saved.remoteId }));
+          // risponde solo l'ultimo salvataggio partito: uno più vecchio non deve
+          // dire "salvato" mentre ce n'è uno nuovo in corso
+          if (seq === syncSeq.current) setSaveState(saved.remoteId ? { status: "saved", at: Date.now() } : { status: "local" });
+        })
+        .catch(() => {
+          if (seq === syncSeq.current) setSaveState({ status: "error" });
+        });
+    },
+    [patchAll],
+  );
+
+  useEffect(() => {
+    // senza modifiche si salva solo un progetto che sul server non c'è ancora
+    // (per esempio disegnato prima di accedere)
+    if (!wantsSync || (project.remoteId && sameContent(project, baseline.current))) return;
+    const t = setTimeout(() => syncNow(project), 2500);
+    return () => clearTimeout(t);
+  }, [project, wantsSync, syncNow]);
+
+  // salvataggio fallito: si riprova appena torna la connessione
+  const latest = useRef(project);
+  useEffect(() => {
+    latest.current = project;
+  });
+  useEffect(() => {
+    if (saveState.status !== "error") return;
+    const retry = () => syncNow(latest.current);
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [saveState.status, syncNow]);
 
   const irrigation = useMemo(() => computeIrrigation(project), [project]);
 
@@ -351,15 +403,46 @@ export default function GardenPage() {
 
   // ---- piante ----
 
-  const placePlant = (bedId, point) => {
-    if (!placing) return;
-    if (!bedId) return notify(balcony ? "Tocca dentro un vaso." : "Tocca dentro un'aiuola o un vaso.", "warning");
-    if (isFloor(project.beds.find((b) => b.id === bedId))) {
-      return notify("Sul terrazzo le piante vanno nei vasi: aggiungi un vaso.", "warning");
+  // Mette una pianta in un'aiuola o in un vaso; false se lì non si può.
+  const plantInBed = (plant, bedId, point, verb = "Tocca") => {
+    if (!bedId) {
+      notify(balcony ? `${verb} dentro un vaso.` : `${verb} dentro un'aiuola o un vaso.`, "warning");
+      return false;
     }
-    const placed = toPlaced(placing.plant, point);
+    if (isFloor(project.beds.find((b) => b.id === bedId))) {
+      notify("Sul terrazzo le piante vanno nei vasi: aggiungi un vaso.", "warning");
+      return false;
+    }
+    const placed = toPlaced(plant, point);
     updateBed(bedId, (b) => ({ ...b, plants: [...(b.plants || []), placed] }));
+    return true;
   };
+
+  const placePlant = (bedId, point) => {
+    if (placing) plantInBed(placing.plant, bedId, point);
+  };
+
+  // Trascinamento dal catalogo: la pianta va dove la si lascia.
+  const plantDrag = usePlantDrag({
+    resolve: (x, y) => stageApi.current?.locate(x, y) ?? null,
+    onDrop: (plant, target) => {
+      if (!target) return; // rilasciata fuori dal disegno: non succede niente
+      if (!project.beds.length) return notify(balcony ? "Aggiungi prima un vaso, poi trascinaci le piante." : "Disegna prima un'aiuola, poi trascinaci le piante.", "warning");
+      const bed = project.beds.find((b) => b.id === target.bedId);
+      if (plantInBed(plant, target.bedId, target.point, "Lasciala")) {
+        notify(`${plant.commonName} piantata in «${bed.name}».`, "success");
+      }
+    },
+  });
+  const startPlantDrag = (plant, pos) => {
+    setMode("select");
+    setPlacing(null);
+    setDraft([]);
+    plantDrag.start(plant, pos);
+  };
+  const dragging = plantDrag.drag;
+  const dropBed = dragging?.target?.bedId ? project.beds.find((b) => b.id === dragging.target.bedId) : null;
+  const dropOk = dropBed && !isFloor(dropBed);
 
   const dragPlant = (bedId, plantId, pos) =>
     updateBed(
@@ -554,7 +637,7 @@ export default function GardenPage() {
   const canUndo = (mode === "draw" && draft.length > 0) || history.canUndo;
 
   return (
-    <div className={`garden-app ${isMobile ? "is-mobile" : ""} ${isMobile && sheetOpen ? "sheet-open" : ""}`}>
+    <div className={`garden-app ${isMobile ? "is-mobile" : ""} ${isMobile && sheetOpen ? "sheet-open" : ""} ${dragging ? "is-dragging-plant" : ""}`}>
       <div className="garden-canvas" ref={canvasRef}>
         {size.width > 0 && (
           <GardenStage
@@ -582,6 +665,7 @@ export default function GardenPage() {
             growthYear={tab === "crescita" ? forecastYear : null}
             growthMarks={growthMarks}
             bloomIds={bloomIds}
+            dropBedId={dropOk ? dropBed.id : null}
             onDraftPoint={addDraftPoint}
             onDraftClose={closeDraft}
             onSelect={handleSelect}
@@ -777,6 +861,8 @@ export default function GardenPage() {
           </div>
         )}
 
+        <SaveStatus state={saveState} user={user} project={project} compact={isMobile} onRetry={() => syncNow(project)} />
+
         {!(isMobile && sheetOpen) && <div className="garden-hint">{(isMobile ? HINTS_MOBILE : HINTS)[mode]}</div>}
 
         {toast && (
@@ -801,6 +887,7 @@ export default function GardenPage() {
         selection={selection}
         onSelect={handleSelect}
         onPickPlant={startPlacing}
+        onDragPlant={startPlantDrag}
         onUpdateBed={(bedId, patch) => updateBed(bedId, (b) => ({ ...b, ...patch }))}
         onReplaceBed={(next) =>
           updateBed(next.id, () => ({
@@ -840,6 +927,16 @@ export default function GardenPage() {
         monthsOf={monthsOf}
         bloomLoading={bloomLoading}
       />
+
+      {dragging && (
+        <div className={`plant-drag-ghost ${dropOk ? "is-ok" : ""}`} style={{ left: dragging.x, top: dragging.y }} aria-hidden="true">
+          <img
+            src={getIconUrl(iconTypeFor(dragging.item), flowerHexes(dragging.item), 96, dragging.item.commonName)}
+            alt=""
+          />
+          <span>{dropOk ? `In «${dropBed.name}»` : dragging.target ? (balcony ? "Su un vaso" : "Su un'aiuola") : dragging.item.commonName}</span>
+        </div>
+      )}
 
       {printOpen && <PrintDialog project={project} monthsOf={monthsOf} bloom={bloom} onClose={() => setPrintOpen(false)} />}
 

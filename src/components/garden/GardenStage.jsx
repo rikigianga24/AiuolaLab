@@ -169,6 +169,7 @@ export default function GardenStage({
   growthYear = null,
   growthMarks = null,
   bloomIds = null,
+  dropBedId = null,
 }) {
   const stageRef = useRef(null);
   const layerRef = useRef(null);
@@ -206,7 +207,20 @@ export default function GardenStage({
     });
   };
 
-  useImperativeHandle(ref, () => ({ fit, zoomIn: () => zoomAt(1.25), zoomOut: () => zoomAt(0.8) }));
+  // Cosa c'è sotto un punto dello schermo (serve al trascinamento dal catalogo):
+  // null se il punto non è sul disegno o è coperto da un pulsante o dal pannello.
+  const locate = (clientX, clientY) => {
+    const stage = stageRef.current;
+    if (!stage) return null;
+    const el = stage.container();
+    const top = document.elementFromPoint(clientX, clientY);
+    if (!top || !el.contains(top)) return null;
+    const r = el.getBoundingClientRect();
+    const p = stage.getAbsoluteTransform().copy().invert().point({ x: clientX - r.left, y: clientY - r.top });
+    return { point: { x: p.x, y: p.y }, bedId: bedAt(p)?.id ?? null };
+  };
+
+  useImperativeHandle(ref, () => ({ fit, zoomIn: () => zoomAt(1.25), zoomOut: () => zoomAt(0.8), locate }));
 
   // Inquadratura iniziale, appena si conosce la dimensione del canvas.
   const didFit = useRef(false);
@@ -414,6 +428,17 @@ export default function GardenStage({
               }}
             >
               <BedBase bed={bed} />
+              {dropBedId === bed.id && (
+                <Line
+                  points={flat}
+                  closed
+                  fill="rgba(255, 255, 255, 0.18)"
+                  stroke="#fff"
+                  strokeWidth={3}
+                  strokeScaleEnabled={false}
+                  listening={false}
+                />
+              )}
               {selected && (
                 <Line
                   points={flat}
