@@ -42,6 +42,7 @@ export function PrivacyPage() {
         <li><strong>Account</strong>: indirizzo email, password (conservata solo in forma cifrata con algoritmo non reversibile), data e versione dell'informativa accettata, eventuale consenso a comunicazioni promozionali. Se accedi con Google riceviamo da Google solo il tuo indirizzo email (verificato) e un identificativo anonimo dell'account: nessuna password, foto o contatto.</li>
         <li><strong>Contenuti</strong>: progetti, piante, impostazioni dell'irrigazione, attività del calendario segnate come fatte.</li>
         <li><strong>Località</strong> (facoltativa): comune o coordinate che scegli per le previsioni meteo.</li>
+        <li><strong>Posizione del giardino</strong> (facoltativa): se metti il disegno sulla mappa satellitare, salviamo nel progetto le coordinate del punto che scegli. Non compaiono nei progetti condivisi con un link.</li>
         <li><strong>Notifiche</strong>: se le attivi, l'indirizzo tecnico del dispositivo fornito dal browser per le notifiche push e l'elenco delle notifiche già inviate.</li>
         <li><strong>Dati tecnici</strong>: indirizzo IP e informazioni sulle richieste, usati per la sicurezza (per esempio per limitare i tentativi di accesso) e conservati per il tempo strettamente necessario.</li>
         <li><strong>Errori dell'app</strong>: quando qualcosa si rompe registriamo una descrizione tecnica dell'errore, la pagina in cui è successo (senza parametri né codici di condivisione), il tipo di browser e di sistema operativo. Non registriamo il tuo indirizzo IP, la tua email né il contenuto dei progetti.</li>
@@ -99,6 +100,7 @@ export function PrivacyPage() {
         <li>Sentry e Umami: ricevono le informazioni tecniche sugli errori e le statistiche anonime di visita;</li>
         <li>Paddle (pagamenti, solo se ti abboni): ha sede nel Regno Unito e può usare fornitori negli Stati Uniti per i dati del pagamento;</li>
         <li>iNaturalist, Wikimedia Commons e Flickr (SmugMug Inc.), solo se acconsenti a vedere le foto delle piante: vedono l'indirizzo IP del tuo dispositivo.</li>
+        <li>Esri (Environmental Systems Research Institute, Inc., Stati Uniti), solo se usi la foto satellitare nell'editor: il tuo browser scarica da Esri le immagini della zona che guardi, quindi Esri vede l'indirizzo IP del tuo dispositivo e la zona della mappa, non i tuoi dati di account né i progetti.</li>
       </ul>
       <p>
         Questi trasferimenti avvengono solo con le garanzie previste dal GDPR (capo V):
@@ -145,7 +147,7 @@ export function CookiePage() {
     <LegalLayout title="Cookie policy">
       <p>
         AiuolaLab non usa cookie di profilazione, pubblicità o statistiche di terze parti. Usa solo strumenti tecnici, che per
-        legge non richiedono il consenso, e chiede il permesso per un unico contenuto esterno. Il modulo di pagamento di Paddle
+        legge non richiedono il consenso, e chiede il permesso per le foto delle piante. La foto satellitare dell'editor si carica solo se la attivi tu. Il modulo di pagamento di Paddle
         viene caricato solo quando decidi di abbonarti.
       </p>
 
@@ -207,6 +209,10 @@ export function CookiePage() {
         usiamo solo foto con licenza libera scelte una per una, e, per alcune schede del catalogo, da Perenual. Per mostrarle il tuo browser si collega ai
         loro server, che possono così vedere il tuo indirizzo IP. Senza consenso le foto non vengono caricate e al loro posto vedi le
         nostre illustrazioni. Sotto ogni foto sono indicati autore e licenza.
+      </p>
+      <p>
+        La foto satellitare dell'editor arriva dai server di Esri (Stati Uniti) e viene caricata solo quando scegli di usarla, con il
+        pulsante «Foto satellitare»: anche in questo caso Esri vede l'indirizzo IP del tuo dispositivo.
       </p>
 
       <p>

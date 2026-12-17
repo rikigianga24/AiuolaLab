@@ -99,6 +99,13 @@ node --test --test-name-pattern="notifiche" test/   # tests matching a name
 - I calcoli girano solo con la scheda Sole aperta. Le piante nelle aiuole non fanno ombra nel calcolo.
 - `northDeg`, `viewer` e `obstacles` sono salvati anche sul server (`remoteStore.save`).
 
+**Foto satellitare** (`src/lib/satellite.js`, `SatelliteLayer.jsx`, `MapPicker.jsx`; guida per il proprietario: `docs/mappa-satellitare.md`).
+- Attiva solo con `ESRI_API_KEY` (Esri World Imagery, ArcGIS Location Platform). `/api/health` la espone come `satellite: { provider, key }`: la chiave è pubblica per natura e va limitata ai domini del sito dal pannello di Esri.
+- Tasselli: `ibasemaps-api.arcgis.com/.../World_Imagery/MapServer/tile/{z}/{y}/{x}?token=`, 256 px, livello massimo chiesto `MAX_Z = 19`. L'attribuzione (`ATTRIBUTION`) deve restare visibile quando la foto è accesa.
+- `project.map = { lat, lon, x, y, visible }`: il punto (x, y) del disegno sta a lat/lon. Il gruppo dei tasselli è ruotato di `northDeg`, quindi la foto segue il Nord del disegno. Quando si mette il disegno sulla mappa, `northDeg` diventa 0 se non c'era.
+- La foto è disegnata dentro il canvas Konva (non con una mappa sopra), così zoom, pinch e pan restano quelli dell'editor. Leaflet serve solo al dialogo di posizionamento ed è caricato a parte (`lazyPage`).
+- Con `project.map` la scheda Sole usa le coordinate esatte del giardino. `map` non è mai inclusa in `/api/shared/:token`.
+
 **Canvas** (`src/components/garden/`).
 - `GardenStage.jsx` is react-konva 10.
 - Touch input is handled with native pointer events: pinch zoom, tap deduplication, `Konva.dragDistance`, and larger hit targets on coarse pointers. Konva's own gesture handling was not reliable here, so don't replace this with Konva gesture APIs.

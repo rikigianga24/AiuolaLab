@@ -82,11 +82,13 @@ export default function SunPanel({
         <p>
           <i className="fa-solid fa-location-dot" /> Località: <strong>{where.name}</strong>
           {where.approx && " (approssimata)"}{" "}
-          <button className="link-btn" onClick={() => setPickLocation((v) => !v)}>
-            {pickLocation ? "chiudi" : where.approx ? "indica la tua città" : "cambia"}
-          </button>
+          {!where.fromMap && (
+            <button className="link-btn" onClick={() => setPickLocation((v) => !v)}>
+              {pickLocation ? "chiudi" : where.approx ? "indica la tua città" : "cambia"}
+            </button>
+          )}
         </p>
-        {pickLocation && (
+        {pickLocation && !where.fromMap && (
           <LocationPicker
             value={where.approx ? null : { name: where.name }}
             onChange={(loc) => {

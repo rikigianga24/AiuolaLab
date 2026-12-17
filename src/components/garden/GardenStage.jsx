@@ -9,6 +9,7 @@ import { BedBase, HangingChains, PotGhost } from "./BedShapes";
 import { companionReport } from "../../lib/crops";
 import { sizeAt } from "../../lib/growth";
 import { Obstacles, Shadows, SunHeatmap } from "./SunLayer";
+import SatelliteLayer from "./SatelliteLayer";
 
 export const PX_PER_M = 60;
 const MIN_ZOOM = 0.15;
@@ -177,6 +178,8 @@ export default function GardenStage({
   draftClosable = true,
   onPlaceTree,
   onObstacleMove,
+  // sfondo satellitare: { anchor: {lat, lon, x, y}, northDeg, apiKey } oppure null
+  satellite = null,
 }) {
   const stageRef = useRef(null);
   const layerRef = useRef(null);
@@ -228,7 +231,10 @@ export default function GardenStage({
     return { point: { x: p.x, y: p.y }, bedId: bedAt(p)?.id ?? null };
   };
 
-  useImperativeHandle(ref, () => ({ fit, zoomIn: () => zoomAt(1.25), zoomOut: () => zoomAt(0.8), locate }));
+  // punto del disegno al centro dello schermo (per ancorarlo alla mappa)
+  const viewCenter = () => ({ x: (width / 2 - view.x) / scale, y: (height / 2 - view.y) / scale });
+
+  useImperativeHandle(ref, () => ({ fit, zoomIn: () => zoomAt(1.25), zoomOut: () => zoomAt(0.8), zoomTo: (z) => zoomAt(z / view.zoom), locate, viewCenter }));
 
   // Inquadratura iniziale, appena si conosce la dimensione del canvas.
   const didFit = useRef(false);
@@ -410,7 +416,9 @@ export default function GardenStage({
       style={{ cursor: mode === "select" ? "grab" : "crosshair" }}
     >
       <Layer ref={layerRef}>
+        {satellite && <SatelliteLayer anchor={satellite.anchor} northDeg={satellite.northDeg} apiKey={satellite.apiKey} view={view} width={width} height={height} scale={scale} />}
         <Rect
+          visible={!satellite}
           x={-500}
           y={-500}
           width={1000}

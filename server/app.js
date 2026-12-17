@@ -65,6 +65,8 @@ export function createApp() {
       sentryDsn: config.sentry.dsn,
       sentryEnvironment: config.sentry.environment,
       analytics: config.analytics,
+      // sfondo satellitare: chiave pubblica (limitata ai domini del sito)
+      satellite: config.esriKey ? { provider: "esri", key: config.esriKey } : null,
     });
   });
 

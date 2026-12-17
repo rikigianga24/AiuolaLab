@@ -90,6 +90,11 @@ export const config = {
     release: env.RENDER_GIT_COMMIT || undefined,
   },
 
+  // Sfondo satellitare dell'editor (Esri World Imagery, ArcGIS Location
+  // Platform). La chiave va al browser, che scarica i tasselli: limitala ai
+  // domini del sito dal pannello di Esri. Senza chiave lo sfondo è spento.
+  esriKey: env.ESRI_API_KEY || null,
+
   // Statistiche di visita senza cookie (Umami). Senza ID sono spente.
   analytics: env.UMAMI_WEBSITE_ID
     ? { websiteId: env.UMAMI_WEBSITE_ID, scriptUrl: env.UMAMI_SCRIPT_URL || "https://cloud.umami.is/script.js" }

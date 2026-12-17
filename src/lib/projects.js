@@ -90,6 +90,8 @@ function remoteStore() {
         northDeg: project.northDeg ?? null,
         viewer: project.viewer ?? null,
         obstacles: project.obstacles ?? [],
+        // posizione sulla mappa satellitare (mai mostrata nei link condivisi)
+        map: project.map ?? null,
       };
       const r = project.remoteId
         ? await api.update(project.remoteId, project.name, data).catch((err) => {

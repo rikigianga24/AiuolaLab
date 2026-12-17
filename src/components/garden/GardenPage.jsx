@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useElementSize } from "../../hooks/useElementSize";
 import { useHistory } from "../../hooks/useHistory";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
@@ -32,6 +32,11 @@ import { useConsent } from "../../lib/consent";
 import SaveStatus from "./SaveStatus";
 import { OBSTACLE_TYPES, isLine, seasonSunHours, shadowsAt, sunHours } from "../../lib/shade";
 import { CLIMATE_LOCATION, romeTime, sunDay, sunPosition } from "../../lib/sun";
+import { ATTRIBUTION, drawingToLatLon } from "../../lib/satellite";
+import { lazyPage } from "../../lib/lazyPage";
+
+// Leaflet serve solo nel dialogo della mappa: si scarica quando lo si apre
+const MapPicker = lazyPage(() => import("./MapPicker"));
 
 const SNAP_STEP = 0.05; // 5 cm
 
@@ -125,7 +130,7 @@ export default function GardenPage() {
   // Salvataggio automatico del progetto aperto nel browser e, con l'account,
   // anche sul server. `saveState` alimenta l'indicatore sul disegno, così si
   // vede che il lavoro è al sicuro (prima avveniva senza dirlo).
-  const { user, settings, updateSettings } = useSession();
+  const { user, settings, updateSettings, features } = useSession();
   const { patchAll } = history;
   const [saveState, setSaveState] = useState({ status: "idle" });
   // ultimo stato del progetto già al sicuro (caricato o salvato sul server)
@@ -413,9 +418,11 @@ export default function GardenPage() {
   // Calcoli del sole: solo con la scheda Sole aperta.
   const sunTab = tab === "sole";
   const sunWhere = useMemo(() => {
+    // con il disegno sulla mappa si usa la posizione esatta del giardino
+    if (project.map) return { lat: project.map.lat, lon: project.map.lon, name: "il tuo giardino (dalla mappa)", approx: false, fromMap: true };
     const loc = settings.location ?? CLIMATE_LOCATION[settings.climate] ?? CLIMATE_LOCATION.centro;
     return { lat: loc.lat, lon: loc.lon, name: loc.name, approx: !settings.location };
-  }, [settings.location, settings.climate]);
+  }, [project.map, settings.location, settings.climate]);
   const [sunView, setSunView] = useState(() => {
     const now = new Date();
     const min = now.getHours() * 60 + now.getMinutes();
@@ -456,6 +463,34 @@ export default function GardenPage() {
     setCatalogPreset((p) => ({ sunlight, n: (p?.n ?? 0) + 1 }));
     setTab("piante");
     if (isMobile) setSheetOpen(true);
+  };
+
+  // ---- sfondo satellitare ----
+
+  const [mapOpen, setMapOpen] = useState(null); // punto di partenza del dialogo
+  const [satMenu, setSatMenu] = useState(false);
+  const satellite =
+    features.satellite && project.map && project.map.visible !== false
+      ? { anchor: project.map, northDeg: project.northDeg ?? 0, apiKey: features.satellite.key }
+      : null;
+
+  const openMapPicker = () => {
+    setSatMenu(false);
+    const center = stageApi.current?.viewCenter() ?? { x: 0, y: 0 };
+    let start = { lat: 42.5, lon: 12.5, zoom: 6 };
+    if (project.map) start = { ...drawingToLatLon(project.map, project.northDeg ?? 0, center), zoom: 19 };
+    else if (settings.location) start = { lat: settings.location.lat, lon: settings.location.lon, zoom: 15 };
+    setMapOpen(start);
+  };
+
+  const placeOnMap = ({ lat, lon }) => {
+    // il punto al centro dello schermo va dove c'è il mirino
+    const c = stageApi.current?.viewCenter() ?? { x: 0, y: 0 };
+    setProject((p) => ({ ...p, map: { lat, lon, x: c.x, y: c.y, visible: true }, northDeg: p.northDeg ?? 0 }));
+    setMapOpen(null);
+    // la foto ha circa 30 cm per pixel: da vicino si vedrebbero solo quadretti
+    stageApi.current?.zoomTo(0.2);
+    notify(project.beds.length ? "Disegno sulla mappa: se serve, sposta le aiuole sulla foto." : "Ora disegna le aiuole sopra la foto satellitare.", "success");
   };
 
   // ---- orto ----
@@ -753,7 +788,7 @@ export default function GardenPage() {
   const canUndo = (mode === "draw" && draft.length > 0) || history.canUndo;
 
   return (
-    <div className={`garden-app ${isMobile ? "is-mobile" : ""} ${isMobile && sheetOpen ? "sheet-open" : ""} ${dragging ? "is-dragging-plant" : ""}`}>
+    <div className={`garden-app ${isMobile ? "is-mobile" : ""} ${isMobile && sheetOpen ? "sheet-open" : ""} ${dragging ? "is-dragging-plant" : ""} ${satellite ? "has-satellite" : ""}`}>
       <div className="garden-canvas" ref={canvasRef}>
         {size.width > 0 && (
           <GardenStage
@@ -788,6 +823,7 @@ export default function GardenPage() {
             draftClosable={!(drawKind !== "bed" && isLine({ kind: drawKind }))}
             onPlaceTree={placeTree}
             onObstacleMove={moveObstacle}
+            satellite={satellite}
             onDraftPoint={addDraftPoint}
             onDraftClose={closeDraft}
             onSelect={handleSelect}
@@ -916,6 +952,36 @@ export default function GardenPage() {
           <button className="tool-btn icon" onClick={() => stageApi.current?.fit()} aria-label="Inquadra tutto" title="Inquadra tutto">
             <i className="fa-solid fa-expand" />
           </button>
+          {features.satellite && (
+            <div className="style-menu-wrap">
+              <button
+                className={`tool-btn icon ${satellite ? "is-on" : ""}`}
+                onClick={() => (project.map ? setSatMenu((v) => !v) : openMapPicker())}
+                aria-expanded={project.map ? satMenu : undefined}
+                aria-label="Foto satellitare"
+                title="Foto satellitare"
+              >
+                <i className="fa-solid fa-satellite" />
+              </button>
+              {satMenu && project.map && (
+                <div className="style-pop sat-pop">
+                  <p className="style-pop-title">Foto satellitare</p>
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={project.map.visible !== false}
+                      onChange={(e) => setProject((p) => ({ ...p, map: { ...p.map, visible: e.target.checked } }))}
+                    />{" "}
+                    Mostra sotto il disegno
+                  </label>
+                  <button className="button is-small is-light is-fullwidth" onClick={openMapPicker}>
+                    <i className="fa-solid fa-map-location-dot" />
+                    &nbsp; Sposta sulla mappa
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           <button
             className={`tool-btn icon ${showGrid ? "is-on" : ""}`}
             onClick={() => setShowGrid((v) => !v)}
@@ -1000,6 +1066,8 @@ export default function GardenPage() {
             <span className="bloom-legend-off">Nessun simbolo: fuori periodo</span>
           </div>
         )}
+
+        {satellite && <div className="sat-attribution">{ATTRIBUTION}</div>}
 
         <SaveStatus state={saveState} user={user} project={project} compact={isMobile} onRetry={() => syncNow(project)} />
 
@@ -1094,6 +1162,22 @@ export default function GardenPage() {
           />
           <span>{dropOk ? `In «${dropBed.name}»` : dragging.target ? (balcony ? "Su un vaso" : "Su un'aiuola") : dragging.item.commonName}</span>
         </div>
+      )}
+
+      {mapOpen && features.satellite && (
+        <Suspense fallback={null}>
+          <MapPicker
+            apiKey={features.satellite.key}
+            start={mapOpen}
+            hasAnchor={Boolean(project.map)}
+            onConfirm={placeOnMap}
+            onRemove={() => {
+              setProject((p) => ({ ...p, map: null }));
+              setMapOpen(null);
+            }}
+            onClose={() => setMapOpen(null)}
+          />
+        </Suspense>
       )}
 
       {printOpen && <PrintDialog project={project} monthsOf={monthsOf} bloom={bloom} onClose={() => setPrintOpen(false)} />}
