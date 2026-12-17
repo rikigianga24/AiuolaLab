@@ -52,6 +52,8 @@ function SharedCanvas({ project, onSelect, selection }) {
           environment={project.type}
           irrigation={null}
           faucet={project.faucet}
+          obstacles={project.obstacles ?? []}
+          onObstacleMove={noop}
           onSelect={onSelect}
           onDraftPoint={noop}
           onDraftClose={noop}

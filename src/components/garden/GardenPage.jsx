@@ -30,6 +30,8 @@ import StylePicker from "../StylePicker";
 import { tourDone } from "../../lib/tour";
 import { useConsent } from "../../lib/consent";
 import SaveStatus from "./SaveStatus";
+import { OBSTACLE_TYPES, isLine, seasonSunHours, shadowsAt, sunHours } from "../../lib/shade";
+import { CLIMATE_LOCATION, romeTime, sunDay, sunPosition } from "../../lib/sun";
 
 const SNAP_STEP = 0.05; // 5 cm
 
@@ -40,6 +42,10 @@ const HINTS_MOBILE = {
   faucet: "Tocca dove si trova il rubinetto",
   pot: "Tocca dove mettere il vaso",
   viewer: "Tocca il punto da cui guardi l'aiuola",
+  tree: "Tocca dove si trova il tronco",
+  hedge: "Tocca i punti della siepe · «Fine» per terminare",
+  wall: "Tocca i punti del muro · «Fine» per terminare",
+  building: "Tocca gli angoli dell'edificio · tocca il primo per chiudere",
 };
 
 const HINTS = {
@@ -49,6 +55,10 @@ const HINTS = {
   faucet: "Tocca il punto del disegno dove si trova il rubinetto",
   pot: "Tocca il punto dove mettere il vaso (sul terrazzo o in giardino)",
   viewer: "Tocca il punto da cui guardi di solito l'aiuola: la finestra, la terrazza, il vialetto...",
+  tree: "Tocca il punto dove si trova il tronco dell'albero",
+  hedge: "Tocca i punti lungo la siepe · «Fine» per terminare",
+  wall: "Tocca i punti lungo il muro o la recinzione · «Fine» per terminare",
+  building: "Tocca gli angoli dell'edificio · tocca il primo punto (o «Chiudi») per completare",
 };
 
 // Stesso contenuto, a parte gli identificativi assegnati dal server.
@@ -78,6 +88,8 @@ export default function GardenPage() {
 
   const [mode, setMode] = useState("select");
   const [draft, setDraft] = useState([]);
+  // cosa si sta disegnando in modalità "draw": un'aiuola o un ostacolo
+  const [drawKind, setDrawKind] = useState("bed");
   const [placing, setPlacing] = useState(null);
   const [selection, setSelection] = useState(null);
   const [tab, setTab] = useState("piante");
@@ -113,7 +125,7 @@ export default function GardenPage() {
   // Salvataggio automatico del progetto aperto nel browser e, con l'account,
   // anche sul server. `saveState` alimenta l'indicatore sul disegno, così si
   // vede che il lavoro è al sicuro (prima avveniva senza dirlo).
-  const { user, settings } = useSession();
+  const { user, settings, updateSettings } = useSession();
   const { patchAll } = history;
   const [saveState, setSaveState] = useState({ status: "idle" });
   // ultimo stato del progetto già al sicuro (caricato o salvato sul server)
@@ -246,7 +258,8 @@ export default function GardenPage() {
 
   // ---- modalità ----
 
-  const startDraw = () => {
+  const startDraw = (kind = "bed") => {
+    setDrawKind(kind);
     setMode("draw");
     setPlacing(null);
     setSelection(null);
@@ -292,6 +305,7 @@ export default function GardenPage() {
   };
 
   const closeDraft = () => {
+    if (drawKind !== "bed") return finishObstacleDraft();
     if (draft.length < 3) return notify("Servono almeno 3 vertici.", "warning");
     if (isSelfIntersecting(draft)) return notify("Chiudendo così i lati si incrocerebbero.", "warning");
     if (polygonArea(draft) < 0.05) return notify(balcony ? "Il terrazzo è troppo piccolo." : "L'aiuola è troppo piccola.", "warning");
@@ -344,6 +358,104 @@ export default function GardenPage() {
           : "Aiuola creata. Imposta esposizione e terreno, poi scegli le piante.",
     );
     if (veg) setTab("piante");
+  };
+
+  // ---- sole e ombre: alberi, siepi, muri, case ----
+
+  const obstacles = useMemo(() => project.obstacles ?? [], [project.obstacles]);
+  const setObstacles = (fn) => setProject((p) => ({ ...p, obstacles: fn(p.obstacles ?? []), updatedAt: new Date().toISOString() }));
+
+  const addObstacle = (o) => {
+    setObstacles((list) => [...list, o]);
+    setSelection({ obstacleId: o.id });
+    setMode("select");
+    setDraft([]);
+    setTab("sole");
+    // sul telefono il pannello si apre dopo il "click" che il browser genera
+    // alla fine del tocco: altrimenti quel click finirebbe su una scheda
+    if (isMobile) setTimeout(() => setSheetOpen(true), 450);
+    notify(`${OBSTACLE_TYPES[o.kind].label} ${OBSTACLE_TYPES[o.kind].fem ? "aggiunta" : "aggiunto"}: indica l'altezza nella scheda Sole.`, "success");
+  };
+
+  const startObstacle = (kind) => {
+    if (kind === "tree") {
+      setMode("tree");
+      setDraft([]);
+      setPlacing(null);
+      setSelection(null);
+      if (isMobile) setSheetOpen(false);
+    } else startDraw(kind);
+  };
+
+  const placeTree = (p) => addObstacle({ id: newId(), kind: "tree", x: p.x, y: p.y, height: OBSTACLE_TYPES.tree.height, crown: OBSTACLE_TYPES.tree.crown });
+
+  function finishObstacleDraft() {
+    const t = OBSTACLE_TYPES[drawKind];
+    if (t.line) {
+      if (draft.length < 2) return notify("Servono almeno 2 punti.", "warning");
+      return addObstacle({ id: newId(), kind: drawKind, points: draft, height: t.height, width: t.width });
+    }
+    if (draft.length < 3) return notify("Servono almeno 3 angoli.", "warning");
+    if (isSelfIntersecting(draft)) return notify("Chiudendo così i lati si incrocerebbero.", "warning");
+    addObstacle({ id: newId(), kind: drawKind, points: draft, height: t.height });
+  }
+
+  const moveObstacle = (id, d) =>
+    setObstacles((list) =>
+      list.map((o) => (o.id !== id ? o : o.kind === "tree" ? { ...o, x: o.x + d.x, y: o.y + d.y } : { ...o, points: o.points.map((q) => ({ x: q.x + d.x, y: q.y + d.y })) })),
+    );
+  const updateObstacle = (id, patch) => setObstacles((list) => list.map((o) => (o.id === id ? { ...o, ...patch } : o)));
+  const deleteObstacle = (id) => {
+    setObstacles((list) => list.filter((o) => o.id !== id));
+    setSelection((s) => (s?.obstacleId === id ? null : s));
+  };
+
+  // Calcoli del sole: solo con la scheda Sole aperta.
+  const sunTab = tab === "sole";
+  const sunWhere = useMemo(() => {
+    const loc = settings.location ?? CLIMATE_LOCATION[settings.climate] ?? CLIMATE_LOCATION.centro;
+    return { lat: loc.lat, lon: loc.lon, name: loc.name, approx: !settings.location };
+  }, [settings.location, settings.climate]);
+  const [sunView, setSunView] = useState(() => {
+    const now = new Date();
+    const min = now.getHours() * 60 + now.getMinutes();
+    return { view: "shadows", month: now.getMonth() + 1, minute: Math.round(min / 15) * 15 };
+  });
+  const year = new Date().getFullYear();
+  const sunDayInfo = useMemo(() => (sunTab ? sunDay({ lat: sunWhere.lat, lon: sunWhere.lon, year, month: sunView.month }) : null), [sunTab, sunWhere, year, sunView.month]);
+  // l'ora scelta resta tra alba e tramonto del mese
+  const sunMinute = sunDayInfo ? Math.min(Math.max(sunView.minute, Math.ceil(sunDayInfo.sunrise / 15) * 15), Math.floor(sunDayInfo.sunset / 15) * 15) : sunView.minute;
+  const sunNow = useMemo(
+    () => (sunTab ? sunPosition(romeTime(year, sunView.month, 21, sunMinute), sunWhere.lat, sunWhere.lon) : null),
+    [sunTab, year, sunView.month, sunMinute, sunWhere],
+  );
+  const northDeg = project.northDeg ?? 0;
+  // solo la forma delle aiuole conta: spostare una pianta non rifà i calcoli
+  const bedShapesKey = project.beds.map((b) => `${b.id}:${b.kind ?? ""}:${b.points.map((q) => `${q.x},${q.y}`).join(";")}`).join("|");
+  const bedShapes = useMemo(
+    () => project.beds.map((b) => ({ id: b.id, kind: b.kind, points: b.points })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bedShapesKey],
+  );
+  const shadowPolys = useMemo(
+    () => (sunTab && sunView.view === "shadows" ? shadowsAt(obstacles, sunNow, northDeg).map((s) => s.poly) : null),
+    [sunTab, sunView.view, obstacles, sunNow, northDeg],
+  );
+  const sunMap = useMemo(
+    () => (sunTab && sunView.view === "hours" ? sunHours(bedShapes, obstacles, northDeg, { lat: sunWhere.lat, lon: sunWhere.lon, year, month: sunView.month, day: 21 }).beds : null),
+    [sunTab, sunView.view, sunView.month, bedShapes, obstacles, northDeg, sunWhere, year],
+  );
+  const sunSeason = useMemo(
+    () => (sunTab ? seasonSunHours(bedShapes, obstacles, northDeg, { lat: sunWhere.lat, lon: sunWhere.lon, year }) : null),
+    [sunTab, bedShapes, obstacles, northDeg, sunWhere, year],
+  );
+
+  // "Mostra piante adatte": il catalogo si apre filtrato per esposizione
+  const [catalogPreset, setCatalogPreset] = useState(null);
+  const showPlantsFor = (sunlight) => {
+    setCatalogPreset((p) => ({ sunlight, n: (p?.n ?? 0) + 1 }));
+    setTab("piante");
+    if (isMobile) setSheetOpen(true);
   };
 
   // ---- orto ----
@@ -493,6 +605,7 @@ export default function GardenPage() {
 
   const handleSelect = (sel) => {
     setSelection(sel);
+    if (sel?.obstacleId) return setTab("sole");
     // nella scheda Crescita si resta lì: toccare un'aiuola la analizza
     if (sel?.bedId && tab !== "crescita") setTab("aiuola");
   };
@@ -513,11 +626,14 @@ export default function GardenPage() {
 
   const deleteSelection = useCallback(() => {
     if (!selection) return;
-    if (selection.plantId) {
+    if (selection.obstacleId) {
+      setProject((p) => ({ ...p, obstacles: (p.obstacles ?? []).filter((o) => o.id !== selection.obstacleId) }));
+      setSelection(null);
+    } else if (selection.plantId) {
       updateBed(selection.bedId, (b) => ({ ...b, plants: b.plants.filter((p) => p.id !== selection.plantId) }));
       setSelection({ bedId: selection.bedId, plantId: null });
     } else deleteBed(selection.bedId);
-  }, [selection, updateBed, deleteBed]);
+  }, [selection, updateBed, deleteBed, setProject]);
 
   const handleUndo = useCallback(() => {
     if (mode === "draw" && draft.length) setDraft((d) => d.slice(0, -1));
@@ -666,6 +782,12 @@ export default function GardenPage() {
             growthMarks={growthMarks}
             bloomIds={bloomIds}
             dropBedId={dropOk ? dropBed.id : null}
+            obstacles={obstacles}
+            shadows={shadowPolys}
+            sunMap={sunMap}
+            draftClosable={!(drawKind !== "bed" && isLine({ kind: drawKind }))}
+            onPlaceTree={placeTree}
+            onObstacleMove={moveObstacle}
             onDraftPoint={addDraftPoint}
             onDraftClose={closeDraft}
             onSelect={handleSelect}
@@ -681,11 +803,29 @@ export default function GardenPage() {
         <div className="garden-toolbar" role="toolbar" aria-label="Strumenti">
           {mode === "draw" ? (
             <>
-              <button className="tool-btn is-primary" onClick={closeDraft} disabled={draft.length < 3}>
-                <i className="fa-solid fa-check" /> <span>{balcony ? "Chiudi terrazzo" : "Chiudi aiuola"}</span>
+              <button className="tool-btn is-primary" onClick={closeDraft} disabled={draft.length < (isLine({ kind: drawKind }) ? 2 : 3)}>
+                <i className="fa-solid fa-check" />{" "}
+                <span>
+                  {drawKind === "bed"
+                    ? balcony
+                      ? "Chiudi terrazzo"
+                      : "Chiudi aiuola"
+                    : isLine({ kind: drawKind })
+                      ? `Fine ${OBSTACLE_TYPES[drawKind].label.split(" ")[0].toLowerCase()}`
+                      : "Chiudi edificio"}
+                </span>
               </button>
               <button className="tool-btn" onClick={stopMode}>
                 <i className="fa-solid fa-xmark" /> <span>Annulla disegno</span>
+              </button>
+            </>
+          ) : mode === "tree" ? (
+            <>
+              <span className="tool-chip">
+                <i className="fa-solid fa-tree" /> Dove si trova l'albero?
+              </span>
+              <button className="tool-btn" onClick={stopMode}>
+                <i className="fa-solid fa-xmark" /> <span>Annulla</span>
               </button>
             </>
           ) : mode === "pot" ? (
@@ -727,7 +867,7 @@ export default function GardenPage() {
             </>
           ) : (
             <>
-              <button className="tool-btn is-primary" onClick={startDraw}>
+              <button className="tool-btn is-primary" onClick={() => startDraw()}>
                 <i className="fa-solid fa-draw-polygon" /> <span>{balcony ? "Disegna terrazzo" : "Disegna aiuola"}</span>
               </button>
               <span className="pot-menu-wrap">
@@ -863,7 +1003,7 @@ export default function GardenPage() {
 
         <SaveStatus state={saveState} user={user} project={project} compact={isMobile} onRetry={() => syncNow(project)} />
 
-        {!(isMobile && sheetOpen) && <div className="garden-hint">{(isMobile ? HINTS_MOBILE : HINTS)[mode]}</div>}
+        {!(isMobile && sheetOpen) && <div className="garden-hint">{(isMobile ? HINTS_MOBILE : HINTS)[mode === "draw" && drawKind !== "bed" ? drawKind : mode]}</div>}
 
         {toast && (
           <div key={toast.at} className={`garden-toast is-${toast.kind}`} role="status">
@@ -888,6 +1028,24 @@ export default function GardenPage() {
         onSelect={handleSelect}
         onPickPlant={startPlacing}
         onDragPlant={startPlantDrag}
+        catalogPreset={catalogPreset}
+        sun={{
+          where: sunWhere,
+          onLocation: (location) => updateSettings({ location }),
+          sunView,
+          onSunView: (patch) => setSunView((v) => ({ ...v, ...patch })),
+          dayInfo: sunDayInfo,
+          minute: sunMinute,
+          sun: sunNow,
+          season: sunSeason,
+          obstacles,
+          selectedId: selection?.obstacleId ?? null,
+          onSelect: (id) => setSelection((s) => (s?.obstacleId === id ? null : { obstacleId: id })),
+          onAdd: startObstacle,
+          onUpdate: updateObstacle,
+          onDelete: deleteObstacle,
+          onShowPlants: showPlantsFor,
+        }}
         onUpdateBed={(bedId, patch) => updateBed(bedId, (b) => ({ ...b, ...patch }))}
         onReplaceBed={(next) =>
           updateBed(next.id, () => ({

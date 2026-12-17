@@ -11,7 +11,7 @@ const router = Router();
 const OwnerKey = z.string().uuid();
 const ProjectBody = z.object({
   name: z.string().trim().min(1).max(120),
-  data: z.object({ beds: z.array(z.any()).max(300) }).passthrough(),
+  data: z.object({ beds: z.array(z.any()).max(300), obstacles: z.array(z.any()).max(200).optional() }).passthrough(),
 });
 const Id = z.string().uuid();
 

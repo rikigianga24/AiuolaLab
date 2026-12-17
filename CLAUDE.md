@@ -91,6 +91,14 @@ node --test --test-name-pattern="notifiche" test/   # tests matching a name
 - Il simbolo del fiore in `GardenStage.jsx` (`BloomMark`) sta in un gruppo con scala `1/zoom` e `listening={false}`, come le etichette: resta ancorato a zoom/pan e non tocca selezione e drag.
 - La tavola (`PrintDialog.jsx`, `PlanSvg.jsx`, `lib/printPlan.js`, `styles/print.css`) è SVG vettoriale in millimetri, indipendente dall'editor; `@page` viene impostato dal dialogo (A4/A3 orizzontale) e `@media print` nasconde tutto tranne `.print-root`. Con troppe voci la legenda passa a una seconda pagina.
 
+**Sole e ombre** (scheda "Sole" nell'editor, `SunPanel.jsx`, `SunLayer.jsx`).
+- `src/lib/sun.js` calcola la posizione del sole (NOAA semplificato) in ora italiana (`romeTime`, con l'ora legale); `src/lib/shade.js` proietta le ombre e conta le ore di sole sulle aiuole. Sono moduli puri, con i test in `test/shade.test.js`.
+- Gli ostacoli stanno in `project.obstacles[]`: `tree` (`x`, `y`, `height`, `crown` = diametro della chioma), `hedge`/`wall` (linea spezzata `points` con `width`), `building` (poligono `points`). Tutte le misure sono in metri. La chioma inizia al 35% dell'altezza, quindi il sole basso passa sotto.
+- La direzione delle ombre usa `project.northDeg` (Nord in alto se manca) e la località dalle impostazioni (`settings.location`). Se la località manca si usa `CLIMATE_LOCATION` della zona climatica.
+- L'esposizione suggerita è la media delle ore di sole diretto del 21 aprile, giugno e agosto: ≥6 h pieno sole, ≥3 h mezz'ombra. "Piante adatte" apre il catalogo filtrato (`catalogPreset`).
+- I calcoli girano solo con la scheda Sole aperta. Le piante nelle aiuole non fanno ombra nel calcolo.
+- `northDeg`, `viewer` e `obstacles` sono salvati anche sul server (`remoteStore.save`).
+
 **Canvas** (`src/components/garden/`).
 - `GardenStage.jsx` is react-konva 10.
 - Touch input is handled with native pointer events: pinch zoom, tap deduplication, `Konva.dragDistance`, and larger hit targets on coarse pointers. Konva's own gesture handling was not reliable here, so don't replace this with Konva gesture APIs.

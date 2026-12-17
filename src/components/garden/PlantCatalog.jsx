@@ -35,11 +35,16 @@ function Select({ label, value, onChange, options, all = "Tutte" }) {
   );
 }
 
-export default function PlantCatalog({ selectedBed, onPickPlant, onDragPlant }) {
+export default function PlantCatalog({ selectedBed, onPickPlant, onDragPlant, initialSunlight }) {
   const dragSource = useDragSource(onDragPlant);
   const [params] = useSearchParams();
   // "Progetta in questo stile" dalla pagina degli stili: catalogo già filtrato
-  const [filters, setFilters] = useState(() => ({ ...EMPTY, style: STYLE_OPTIONS[params.get("stile")] ? params.get("stile") : "" }));
+  const [filters, setFilters] = useState(() => ({
+    ...EMPTY,
+    style: STYLE_OPTIONS[params.get("stile")] ? params.get("stile") : "",
+    // dalla scheda Sole: "Piante adatte" apre il catalogo già filtrato
+    sunlight: initialSunlight ?? "",
+  }));
   const [page, setPage] = useState(1);
   const [state, setState] = useState({ key: null, items: [], error: null, lastPage: 1 });
   const [openId, setOpenId] = useState(null);
@@ -48,7 +53,7 @@ export default function PlantCatalog({ selectedBed, onPickPlant, onDragPlant }) 
   const { settings } = useSession();
   const favs = useFavorites();
   // con delle preferite si parte da quelle (o se si arriva da "Progetta con queste")
-  const [onlyFav, setOnlyFav] = useState(() => !params.get("stile") && (params.get("preferiti") === "1" || favs.plants.length > 0));
+  const [onlyFav, setOnlyFav] = useState(() => !initialSunlight && !params.get("stile") && (params.get("preferiti") === "1" || favs.plants.length > 0));
   const [petSafe, setPetSafe] = useState(false);
   const myPets = settings.pets?.length ? settings.pets : ["dog", "cat"];
   const isSafe = (p) => !plantInfo(p).tox?.to.some((t) => myPets.includes(t));

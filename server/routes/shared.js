@@ -13,6 +13,8 @@ const publicData = (data) => ({
   beds: Array.isArray(data?.beds) ? data.beds : [],
   faucet: data?.faucet ?? null,
   irrigation: data?.irrigation ?? null,
+  obstacles: Array.isArray(data?.obstacles) ? data.obstacles : [],
+  northDeg: typeof data?.northDeg === "number" ? data.northDeg : null,
 });
 
 export async function findShared(token) {

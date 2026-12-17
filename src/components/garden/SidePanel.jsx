@@ -7,12 +7,14 @@ import { ENVIRONMENTS } from "../../lib/projects";
 import CropCatalog from "./CropCatalog";
 import ForecastPanel from "./ForecastPanel";
 import BloomPanel from "./BloomPanel";
+import SunPanel from "./SunPanel";
 
 const TABS = [
   { id: "piante", label: "Piante", icon: "fa-seedling" },
   { id: "aiuola", label: "Aiuola", icon: "fa-draw-polygon" },
   { id: "ia", label: "Consigli IA", icon: "fa-wand-magic-sparkles" },
   { id: "irrigazione", label: "Irrigazione", icon: "fa-faucet-drip" },
+  { id: "sole", label: "Sole", icon: "fa-sun" },
   { id: "fioritura", label: "Fioritura", icon: "fa-spa" },
   { id: "crescita", label: "Crescita", icon: "fa-chart-line" },
   { id: "progetto", label: "Progetto", icon: "fa-folder-open" },
@@ -74,8 +76,15 @@ export default function SidePanel({ isMobile, open, onOpenChange, tab, onTabChan
           (environment === "vegetable" ? (
             <CropCatalog selectedBed={props.selectedBed} onPickPlant={props.onPickPlant} onDragPlant={props.onDragPlant} onFillRows={props.onFillRows} />
           ) : (
-            <PlantCatalog selectedBed={props.selectedBed} onPickPlant={props.onPickPlant} onDragPlant={props.onDragPlant} />
+            <PlantCatalog
+              key={props.catalogPreset?.n ?? 0}
+              initialSunlight={props.catalogPreset?.sunlight}
+              selectedBed={props.selectedBed}
+              onPickPlant={props.onPickPlant}
+              onDragPlant={props.onDragPlant}
+            />
           ))}
+        {tab === "sole" && <SunPanel project={props.project} onUpdateBed={props.onUpdateBed} onOpenOrientation={props.onOpenOrientation} {...props.sun} />}
         {tab === "fioritura" && (
           <BloomPanel project={props.project} bloom={props.bloom} onChange={props.onBloomChange} monthsOf={props.monthsOf} loading={props.bloomLoading} />
         )}

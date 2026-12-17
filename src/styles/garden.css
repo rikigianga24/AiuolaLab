@@ -2750,3 +2750,187 @@ button.save-status.is-error:hover {
 .is-mobile.sheet-open .save-status {
   bottom: 22px;
 }
+
+/* ===== Scheda Sole ===== */
+
+.sun-panel .gp-heading {
+  margin-top: 1rem;
+}
+
+.sun-setup {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.6rem 0;
+  font-size: 0.85rem;
+}
+
+.sun-setup p {
+  margin: 0;
+}
+
+.sun-setup i {
+  color: var(--green-primary);
+  width: 1.1em;
+}
+
+.sun-warn {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.3rem 0.5rem;
+  align-items: start;
+  padding: 0.55rem 0.65rem;
+  border-radius: 10px;
+  background: #fdf3df;
+}
+
+.sun-warn i {
+  color: #c98a1c;
+  margin-top: 0.15rem;
+}
+
+.sun-warn .button {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.sun-day {
+  margin: 0.2rem 0 0.4rem;
+  font-size: 0.8rem;
+  color: #5d665a;
+}
+
+.sun-time input[type="range"] {
+  width: 100%;
+  accent-color: #e0a526;
+}
+
+.sun-time p {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+}
+
+.sun-legend {
+  display: grid;
+  gap: 2px;
+  margin-top: 0.3rem;
+}
+
+.sun-legend-bar {
+  height: 12px;
+  border-radius: 6px;
+}
+
+.sun-legend-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: #5d665a;
+}
+
+.sun-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 0.5rem;
+}
+
+.sun-obstacles,
+.sun-beds {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.sun-obstacles li {
+  border: 1px solid rgba(47, 62, 47, 0.12);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.sun-obstacles li.is-selected {
+  border-color: #ff9f1c;
+}
+
+.sun-ob-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sun-ob-head i {
+  color: var(--green-primary);
+}
+
+.sun-ob-head small {
+  margin-left: auto;
+  color: #5d665a;
+}
+
+.sun-ob-edit {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0 0.6rem 0.6rem;
+}
+
+.sun-ob-edit .button {
+  justify-self: start;
+}
+
+.sun-num {
+  display: grid;
+  grid-template-columns: 1fr 90px auto;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+}
+
+.sun-beds li {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.6rem;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid rgba(47, 62, 47, 0.1);
+}
+
+.sun-beds .button {
+  justify-self: start;
+}
+
+.sun-bed-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sun-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #1f2a1f;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sun-bed-hours,
+.sun-mismatch {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #4a5547;
+}
+
+.sun-mismatch {
+  color: #8a5a00;
+}

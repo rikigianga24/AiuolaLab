@@ -8,6 +8,7 @@ import { cityTexture, lawnTexture } from "../../lib/textures";
 import { BedBase, HangingChains, PotGhost } from "./BedShapes";
 import { companionReport } from "../../lib/crops";
 import { sizeAt } from "../../lib/growth";
+import { Obstacles, Shadows, SunHeatmap } from "./SunLayer";
 
 export const PX_PER_M = 60;
 const MIN_ZOOM = 0.15;
@@ -170,6 +171,12 @@ export default function GardenStage({
   growthMarks = null,
   bloomIds = null,
   dropBedId = null,
+  obstacles = [],
+  shadows = null,
+  sunMap = null,
+  draftClosable = true,
+  onPlaceTree,
+  onObstacleMove,
 }) {
   const stageRef = useRef(null);
   const layerRef = useRef(null);
@@ -184,7 +191,8 @@ export default function GardenStage({
   // Inquadra tutte le aiuole (o un'area di 8×6 m se il progetto è vuoto).
   const fit = () => {
     if (!width || !height) return;
-    const pts = beds.flatMap((b) => b.points);
+    // anche alberi, siepi e case rientrano nell'inquadratura
+    const pts = [...beds.flatMap((b) => b.points), ...obstacles.flatMap((o) => (o.kind === "tree" ? [o] : o.points))];
     const box = pts.length ? bbox(pts) : { minX: 0, minY: 0, width: 8, height: 6 };
     const pad = 48;
     const zoom = clampZoom(
@@ -251,7 +259,7 @@ export default function GardenStage({
     const p = pointer();
     if (!p) return;
     if (mode === "draw") {
-      if (draft.length >= 3 && dist(p, draft[0]) * scale < CLOSE_RADIUS_PX) {
+      if (draftClosable && draft.length >= 3 && dist(p, draft[0]) * scale < CLOSE_RADIUS_PX) {
         onDraftClose();
         return;
       }
@@ -260,6 +268,10 @@ export default function GardenStage({
     }
     if (mode === "pot") {
       onPlacePot({ x: snap(p.x, snapStep), y: snap(p.y, snapStep) });
+      return;
+    }
+    if (mode === "tree") {
+      onPlaceTree?.({ x: snap(p.x, snapStep), y: snap(p.y, snapStep) });
       return;
     }
     if (mode === "faucet") {
@@ -280,6 +292,7 @@ export default function GardenStage({
     while (node && node !== stageRef.current) {
       const kind = node.getAttr("kind");
       if (kind === "plant") return onSelect({ bedId: node.getAttr("bedId"), plantId: node.id() });
+      if (kind === "obstacle") return onSelect({ obstacleId: node.id() });
       if (kind === "bed") return onSelect({ bedId: node.id(), plantId: null });
       node = node.getParent();
     }
@@ -371,7 +384,7 @@ export default function GardenStage({
 
   const draftTail = draft.at(-1);
   const hoverSnapped = hover && { x: snap(hover.x, snapStep), y: snap(hover.y, snapStep) };
-  const closing = mode === "draw" && hover && draft.length >= 3 && dist(hover, draft[0]) * scale < CLOSE_RADIUS_PX;
+  const closing = mode === "draw" && draftClosable && hover && draft.length >= 3 && dist(hover, draft[0]) * scale < CLOSE_RADIUS_PX;
   const handleR = (COARSE ? 11 : 7) / scale;
 
   const bar = scaleBar(scale);
@@ -579,6 +592,12 @@ export default function GardenStage({
             </Group>
           );
         })}
+
+        {/* Sole: ore di sole sulle aiuole oppure ombre all'ora scelta */}
+        <SunHeatmap result={sunMap} beds={beds} scale={scale} />
+        <Shadows polys={shadows} />
+        <Obstacles obstacles={obstacles} selectedId={selection?.obstacleId ?? null} mode={mode} scale={scale} snapStep={snapStep} onMove={onObstacleMove} />
+        <SunHeatmap result={sunMap} beds={beds} scale={scale} part="labels" />
 
         {/* Impianto a goccia */}
         {irrigation?.ready && (
