@@ -341,9 +341,12 @@ test("consulente IA: accesso, quote per piano, cache e tetto giornaliero", { ski
   r = await api("/api/account/export");
   assert.equal(r.data.account.plan, "premium");
 
+  const { rows: ids } = await pool.query("SELECT id FROM ai_usage WHERE user_id = $1", [userId]);
   await pool.query("DELETE FROM users WHERE id = $1", [userId]);
-  const { rows: left } = await pool.query("SELECT count(*)::int AS n FROM ai_usage WHERE user_id = $1", [userId]);
-  assert.equal(left[0].n, 0, "i dati IA si cancellano con l'account");
+  const { rows: left } = await pool.query("SELECT count(*)::int AS n FROM ai_usage WHERE id = ANY($1) AND user_id IS NULL", [ids.map((r) => r.id)]);
+  assert.equal(left[0].n, ids.length, "le proposte restano contate, ma senza utente");
+  // via le righe di prova, altrimenti riempiono il tetto giornaliero al prossimo giro
+  await pool.query("DELETE FROM ai_usage WHERE id = ANY($1)", [ids.map((r) => r.id)]);
 });
 
 test("condivisione: link in sola lettura, anteprima e revoca", { skip }, async () => {
