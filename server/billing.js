@@ -115,6 +115,16 @@ export function subscriptionRow(sub) {
 export async function saveSubscription(sub, userIdHint = null) {
   const r = subscriptionRow(sub);
   if (!r.id || !r.customerId || !r.status) return;
+  // un abbonamento nuovo conta solo se è a uno dei due prezzi Premium; quelli
+  // già registrati si aggiornano comunque (per esempio se cambi listino)
+  const premiumPrices = Object.values(config.paddle.prices).filter(Boolean);
+  if (!(sub.items ?? []).some((i) => premiumPrices.includes(i?.price?.id))) {
+    const { rowCount } = await query("SELECT 1 FROM subscriptions WHERE id = $1", [r.id]);
+    if (!rowCount) {
+      console.warn(`[pagamenti] abbonamento ${r.id} ignorato: il prezzo ${r.priceId} non è Premium`);
+      return;
+    }
+  }
   const userId = r.userId ?? (UUID.test(userIdHint ?? "") ? userIdHint : null);
   await query(
     `INSERT INTO subscriptions (id, user_id, customer_id, status, price_id, billing_interval, started_at,

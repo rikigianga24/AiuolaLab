@@ -530,13 +530,28 @@ describe("Premium e Paddle", { skip }, () => {
   });
   test(
     "un abbonamento a un prezzo che non è Premium non dà Premium",
-    { todo: "MEDIA: price_id viene salvato ma mai confrontato con PADDLE_PRICE_MONTHLY/YEARLY" },
     async () => {
       const u = await newUser();
       assert.equal((await signedWebhook(subscriptionEvent(u.id, "pri_altro_prodotto"))).status, 200);
       assert.equal(await plan(u), "free");
     },
   );
+});
+
+describe("Premium già attivo", { skip }, () => {
+  test("se cambia il listino, chi è già abbonato resta aggiornato", async () => {
+    const u = await newUser();
+    const e = subscriptionEvent(u.id, "pri_anno");
+    assert.equal((await signedWebhook(e)).status, 200);
+    const later = structuredClone(e);
+    later.event_id += "_listino";
+    later.event_type = "subscription.updated";
+    later.data.items[0].price.id = "pri_listino_nuovo";
+    later.data.status = "canceled";
+    later.data.updated_at = new Date(Date.now() + 60000).toISOString();
+    assert.equal((await signedWebhook(later)).status, 200);
+    assert.equal((await query("SELECT status FROM subscriptions WHERE id = $1", [e.data.id])).rows[0].status, "canceled");
+  });
 });
 
 describe("salvataggi in contemporanea", { skip }, () => {
