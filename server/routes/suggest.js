@@ -60,11 +60,9 @@ router.post("/", available, async (req, res, next) => {
     const cached = await cachedProposal(key);
     if (cached) return res.json({ ...cached, cached: true, quota: await aiQuota(req.user) });
 
-    const quota = await aiQuota(req.user);
-    if (quota.remaining <= 0) return res.status(429).json({ error: quotaMessage(quota), quota });
-    if (quota.globalExhausted) return res.status(429).json({ error: globalMessage, quota });
-
-    reservation = await reserveAi(req.user);
+    const { id, quota } = await reserveAi(req.user);
+    if (quota) return res.status(429).json({ error: quota.remaining <= 0 ? quotaMessage(quota) : globalMessage, quota });
+    reservation = id;
     const { proposal, usage } = await suggestBed(request);
     await recordUsage(reservation, usage).catch(() => {});
     await storeProposal(key, proposal).catch((err) => console.warn("[ai] cache non salvata:", err.message));

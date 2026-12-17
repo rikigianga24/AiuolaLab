@@ -106,6 +106,22 @@ CREATE TABLE IF NOT EXISTS ai_usage (
 CREATE INDEX IF NOT EXISTS ai_usage_user_idx ON ai_usage (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS ai_usage_day_idx ON ai_usage (google_day);
 
+-- Cancellando l'account le proposte restano contate (senza utente), altrimenti
+-- basterebbe cancellarsi e registrarsi di nuovo per azzerare quota e tetto.
+-- user_hash riconosce la stessa email finché dura la finestra della quota
+-- (al massimo 48 ore), poi viene tolto.
+ALTER TABLE ai_usage ADD COLUMN IF NOT EXISTS user_hash TEXT;
+ALTER TABLE ai_usage ALTER COLUMN user_id DROP NOT NULL;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint
+             WHERE conrelid = 'ai_usage'::regclass AND conname = 'ai_usage_user_id_fkey' AND confdeltype <> 'n') THEN
+    ALTER TABLE ai_usage DROP CONSTRAINT ai_usage_user_id_fkey;
+    ALTER TABLE ai_usage ADD CONSTRAINT ai_usage_user_id_fkey
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS ai_usage_hash_idx ON ai_usage (user_hash, created_at) WHERE user_hash IS NOT NULL;
+
 -- Proposte già fatte: una richiesta identica riceve la stessa risposta
 -- senza consumare richieste a Google.
 CREATE TABLE IF NOT EXISTS ai_cache (
@@ -168,5 +184,6 @@ DELETE FROM sessions WHERE expires_at < now();
 DELETE FROM auth_tokens WHERE expires_at < now();
 DELETE FROM notification_log WHERE sent_at < now() - interval '400 days';
 DELETE FROM ai_usage WHERE created_at < now() - interval '90 days';
+UPDATE ai_usage SET user_hash = NULL WHERE user_hash IS NOT NULL AND created_at < now() - interval '48 hours';
 DELETE FROM ai_cache WHERE created_at < now() - interval '30 days';
 DELETE FROM billing_events WHERE received_at < now() - interval '90 days';

@@ -421,7 +421,6 @@ describe("consulente IA", { skip }, () => {
   });
   test(
     "cancellare e ricreare l'account non azzera la quota",
-    { todo: "ALTA: ai_usage è ON DELETE CASCADE, cancellando l'account spariscono anche le proposte già contate" },
     async () => {
       const email = "furbo@test.invalid";
       for (let i = 0; i < 5; i++) {
@@ -434,7 +433,6 @@ describe("consulente IA", { skip }, () => {
   );
   test(
     "cancellare l'account non fa scendere il contatore del tetto giornaliero",
-    { todo: "ALTA: stessa causa; il tetto globale conta le righe di ai_usage, che la cancellazione elimina" },
     async () => {
       config.gemini.dailyLimit = 1;
       const a = await newUser();
@@ -443,6 +441,13 @@ describe("consulente IA", { skip }, () => {
       assert.equal((await ask(await newUser())).status, 429);
     },
   );
+  test("dopo 48 ore l'impronta dell'email viene tolta", async () => {
+    const u = await newUser();
+    assert.equal((await ask(u)).status, 200);
+    await query("UPDATE ai_usage SET created_at = now() - interval '49 hours'");
+    assert.equal((await ask(u)).status, 200);
+    assert.equal((await query("SELECT 1 FROM ai_usage WHERE user_hash IS NOT NULL AND created_at < now() - interval '48 hours'")).rowCount, 0);
+  });
   test(
     "il tetto giornaliero regge con più utenti nello stesso istante",
     { todo: "MEDIA: tetto letto prima e riga inserita dopo, senza lock: utenti diversi in parallelo passano tutti" },

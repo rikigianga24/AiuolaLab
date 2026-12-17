@@ -29,6 +29,23 @@ export async function initDatabase() {
   console.log("[db] Connesso a Postgres, schema aggiornato.");
 }
 
+// Più query nella stessa transazione: fn riceve il client su cui farle.
+export async function transaction(fn) {
+  if (!pool) throw new Error("Database non configurato");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await fn(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 export function query(text, params) {
   if (!pool) throw new Error("Database non configurato");
   return pool.query(text, params);
