@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { AIUOLE_PRONTE } from "../lib/aiuolePronte";
 import { FERTILIZERS, MONTHS_SHORT, NUTRIENTS, npkText } from "../lib/fertilizers";
 import { DISEASES, FEEDING_CALENDAR, FEEDING_RULES, LABEL_WORDS, MYTHS, PESTS, SYMPTOMS, TIPS } from "../lib/guide";
 import { GUIDE_PHOTOS } from "../lib/guidePhotos";
@@ -8,6 +9,7 @@ import "../styles/pages.css";
 import "../styles/guide.css";
 
 const SECTIONS = [
+  { id: "aiuole-pronte", label: "Aiuole pronte", icon: "fa-seedling" },
   { id: "concimi", label: "NPK in parole semplici", icon: "fa-flask" },
   { id: "tipi", label: "Tipi di concime", icon: "fa-box-open" },
   { id: "quando", label: "Quando concimare", icon: "fa-calendar-days" },
@@ -227,6 +229,26 @@ export default function GuidePage() {
 
       <section className="page-body">
         <div className="container guide-body">
+          <section id="aiuole-pronte" className="guide-section">
+            <SectionTitle script="non sai da dove partire?" title="Aiuole già pronte" />
+            <p className="guide-lead">Aprine una nel disegno e poi cambiala come vuoi. Se hai già un giardino disegnato viene aggiunta accanto, non si cancella niente.</p>
+            <div className="rule-grid">
+              {AIUOLE_PRONTE.map((a) => (
+                <div key={a.id} className="guide-card rule pronta">
+                  <i className={`fa-solid ${a.icon}`} />
+                  <h3>{a.name}</h3>
+                  <p>{a.text}</p>
+                  <p className="pronta-misure">
+                    {a.size.map((m) => m.toLocaleString("it-IT")).join(" × ")} m
+                  </p>
+                  <Link className="btn-country is-primary is-small" to={`/gardencanvas?pronta=${a.id}`}>
+                    <i className="fa-solid fa-trowel" /> Apri nel disegno
+                  </Link>
+                </div>
+              ))}
+            </div>
+          </section>
+
           <section id="concimi" className="guide-section">
             <SectionTitle script="le tre lettere sul sacco" title="NPK in parole semplici" />
             <div className="nutrient-grid">

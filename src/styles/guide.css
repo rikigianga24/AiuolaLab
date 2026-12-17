@@ -605,3 +605,7 @@
   font-size: 0.82rem;
   color: var(--ink-muted);
 }
+
+.guide-card.pronta { display: flex; flex-direction: column; align-items: flex-start; }
+.guide-card.pronta .pronta-misure { font-size: 0.85rem; color: var(--ink-muted); margin: 0.4rem 0 0.9rem; }
+.guide-card.pronta .btn-country { margin-top: auto; }

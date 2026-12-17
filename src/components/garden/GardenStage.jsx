@@ -234,7 +234,21 @@ export default function GardenStage({
   // punto del disegno al centro dello schermo (per ancorarlo alla mappa)
   const viewCenter = () => ({ x: (width / 2 - view.x) / scale, y: (height / 2 - view.y) / scale });
 
-  useImperativeHandle(ref, () => ({ fit, zoomIn: () => zoomAt(1.25), zoomOut: () => zoomAt(0.8), zoomTo: (z) => zoomAt(z / view.zoom), locate, viewCenter }));
+  // Il disegno (solo aiuole, con un po' di margine) come canvas, per scaricarlo.
+  const snapshot = () => {
+    const stage = stageRef.current;
+    const pts = beds.flatMap((b) => b.points);
+    if (!stage || !pts.length) return null;
+    const box = bbox(pts);
+    const pad = 36;
+    const x = Math.max(0, view.x + box.minX * scale - pad);
+    const y = Math.max(0, view.y + box.minY * scale - pad);
+    const w = Math.min(width, view.x + (box.minX + box.width) * scale + pad) - x;
+    const h = Math.min(height, view.y + (box.minY + box.height) * scale + pad) - y;
+    return stage.toCanvas({ x, y, width: w, height: h, pixelRatio: 2 });
+  };
+
+  useImperativeHandle(ref, () => ({ snapshot, fit, zoomIn: () => zoomAt(1.25), zoomOut: () => zoomAt(0.8), zoomTo: (z) => zoomAt(z / view.zoom), locate, viewCenter }));
 
   // Inquadratura iniziale, appena si conosce la dimensione del canvas.
   const didFit = useRef(false);

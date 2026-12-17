@@ -1,4 +1,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { salvaImmagine } from "../../lib/immagine";
+import { aiuolaPronta, creaAiuolaPronta } from "../../lib/aiuolePronte";
 import { useElementSize } from "../../hooks/useElementSize";
 import { useHistory } from "../../hooks/useHistory";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
@@ -766,6 +769,69 @@ export default function GardenPage() {
 
   const renameProject = (name) => setProject((p) => ({ ...p, name }));
 
+  // ---- scarica l'immagine del disegno ----
+
+  const [exporting, setExporting] = useState(false);
+  const downloadImage = () => {
+    stopMode();
+    setSelection(null);
+    setExporting(true);
+    stageApi.current?.fit();
+  };
+  useEffect(() => {
+    if (!exporting) return;
+    // un attimo perché il disegno si ridisegni inquadrato, senza griglia né selezione
+    const t = setTimeout(async () => {
+      try {
+        const canvas = stageApi.current?.snapshot();
+        if (!canvas) throw new Error("niente da salvare");
+        await salvaImmagine(canvas, project.name);
+      } catch {
+        notify(satellite ? "Con la foto satellitare accesa l'immagine non si può salvare: spegnila e riprova." : "Non sono riuscito a creare l'immagine, riprova.", "warning");
+      } finally {
+        setExporting(false);
+      }
+    }, 450);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exporting]);
+
+  // ---- aiuole pronte (dalla Guida: /gardencanvas?pronta=<id>) ----
+
+  const [params, setParams] = useSearchParams();
+  const prontaId = params.get("pronta");
+  const prontaInCorso = useRef(false);
+  useEffect(() => {
+    // il blocco si libera solo quando il parametro è sparito dall'indirizzo, altrimenti si aggiungerebbe due volte
+    if (!prontaId) {
+      prontaInCorso.current = false;
+      return;
+    }
+    if (prontaInCorso.current) return;
+    const togli = () =>
+      setParams(
+        (p) => {
+          p.delete("pronta");
+          return p;
+        },
+        { replace: true },
+      );
+    const modello = aiuolaPronta(prontaId);
+    if (!modello) return togli();
+    if (environment !== "garden") return switchEnvironment("garden");
+    prontaInCorso.current = true;
+    creaAiuolaPronta(modello, latest.current.beds)
+      .then((bed) => {
+        updateBeds((beds) => [...beds, bed]);
+        setSelection({ bedId: bed.id, plantId: null });
+        setTab("aiuola");
+        setTimeout(() => stageApi.current?.fit(), 50);
+        notify(`«${modello.name}» aggiunta: sposta, togli o cambia quello che vuoi.`, "success");
+      })
+      .catch(() => notify("Non sono riuscito ad aprire l'aiuola pronta: controlla la connessione e riprova.", "warning"))
+      .finally(togli);
+  });
+
   // ---- tastiera ----
 
   useEffect(() => {
@@ -803,7 +869,7 @@ export default function GardenPage() {
             placing={placing}
             selection={selection}
             snapStep={SNAP_STEP}
-            showGrid={showGrid}
+            showGrid={showGrid && !exporting}
             showLabels={showLabels}
             irrigation={showIrrigation ? irrigation : null}
             faucet={project.faucet}
@@ -1036,6 +1102,9 @@ export default function GardenPage() {
           </button>
           <button className="tool-btn icon" onClick={() => setPrintOpen(true)} disabled={!project.beds.length} title="Stampa progetto" aria-label="Stampa progetto">
             <i className="fa-solid fa-print" />
+          </button>
+          <button className="tool-btn icon" onClick={downloadImage} disabled={!project.beds.length || exporting} title="Scarica l'immagine" aria-label="Scarica l'immagine">
+            <i className="fa-solid fa-camera" />
           </button>
           <button className="tool-btn icon" onClick={() => setTourOpen(true)} aria-label="Guida" title="Guida">
             <i className="fa-solid fa-question" />
