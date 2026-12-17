@@ -74,10 +74,16 @@ router.put("/settings", async (req, res, next) => {
   if (!body.success) return res.status(400).json({ error: "Impostazioni non valide" });
   if (JSON.stringify(body.data).length > 300_000) return res.status(413).json({ error: "Troppi dati" });
   try {
-    const current = userSettings(req.user);
-    const next = { ...current, ...body.data, notify: { ...current.notify, ...(body.data.notify ?? {}) } };
-    await query("UPDATE users SET settings = $2 WHERE id = $1", [req.user.id, JSON.stringify(next)]);
-    res.json({ settings: next });
+    // si uniscono nel database, in un'unica query: leggere qui e riscrivere
+    // tutto farebbe perdere le modifiche arrivate nel frattempo
+    const { notify = {}, ...rest } = body.data;
+    const { rows } = await query(
+      `UPDATE users SET settings = settings || $2::jsonb
+         || jsonb_build_object('notify', COALESCE(settings->'notify', '{}'::jsonb) || $3::jsonb)
+       WHERE id = $1 RETURNING settings`,
+      [req.user.id, JSON.stringify(rest), JSON.stringify(notify)],
+    );
+    res.json({ settings: userSettings(rows[0] ?? {}) });
   } catch (err) {
     next(err);
   }
@@ -130,12 +136,15 @@ router.post("/task-state", async (req, res, next) => {
   const body = z.object({ id: z.string().max(300), action: z.enum(["done", "snooze", "undo"]) }).safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Richiesta non valida" });
   try {
-    const current = userSettings(req.user);
     const today = new Date().toISOString().slice(0, 10);
     const later = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
     const entry = body.data.action === "done" ? { done: today } : body.data.action === "snooze" ? { snoozedUntil: later } : {};
-    const next = { ...current, taskState: { ...current.taskState, [body.data.id]: entry } };
-    await query("UPDATE users SET settings = $2 WHERE id = $1", [req.user.id, JSON.stringify(next)]);
+    await query(
+      `UPDATE users SET settings = settings || jsonb_build_object('taskState',
+         COALESCE(settings->'taskState', '{}'::jsonb) || jsonb_build_object($2::text, $3::jsonb))
+       WHERE id = $1`,
+      [req.user.id, body.data.id, JSON.stringify(entry)],
+    );
     res.json({ ok: true, state: entry });
   } catch (err) {
     next(err);

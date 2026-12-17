@@ -560,9 +560,15 @@ describe("salvataggi in contemporanea", { skip }, () => {
     await u.c("/api/account/task-state", { method: "POST", body: { id: "potatura", action: "done" } });
     assert.ok((await u.c("/api/account")).data.settings.taskState.potatura.done);
   });
+  test("impostazioni diverse salvate insieme restano tutte", async () => {
+    const u = await newUser();
+    const put = (body) => u.c("/api/account/settings", { method: "PUT", body });
+    await Promise.all([put({ climate: "sud" }), put({ pets: ["cat"] }), put({ notify: { hour: 19 } }), put({ notify: { push: true } }), put({ artStyle: "classico" })]);
+    const s = (await u.c("/api/account")).data.settings;
+    assert.deepEqual([s.climate, s.pets, s.notify.hour, s.notify.push, s.artStyle, s.notify.emailWeekly], ["sud", ["cat"], 19, true, "classico", true]);
+  });
   test(
     "20 lavori segnati insieme restano tutti segnati",
-    { todo: "MEDIA (perdita dati): le impostazioni si leggono, si modificano in JS e si riscrivono intere; vince l'ultimo" },
     async () => {
       const u = await newUser();
       await Promise.all(Array.from({ length: 20 }, (_, i) => u.c("/api/account/task-state", { method: "POST", body: { id: `t${i}`, action: "done" } })));
