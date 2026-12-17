@@ -4,9 +4,15 @@
 import crypto from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
+import { rateLimit } from "../auth.js";
 import { hasDatabase, query } from "../db.js";
 
 const router = Router();
+
+// Senza limiti chiunque potrebbe riempire il database. Contano solo i
+// progetti nuovi: il salvataggio automatico di uno esistente non è limitato.
+const createLimiter = rateLimit({ max: 30, windowMs: 60 * 60 * 1000 });
+const MAX_PROJECTS = 100;
 
 const OwnerKey = z.string().uuid();
 const ProjectBody = z.object({
@@ -67,14 +73,17 @@ router.get("/:id", async (req, res, next) => {
   }
 });
 
-router.post("/", async (req, res, next) => {
+router.post("/", createLimiter, async (req, res, next) => {
   const body = ProjectBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Progetto non valido" });
   try {
     const { rows } = await query(
-      "INSERT INTO projects (owner_key, name, data) VALUES ($1, $2, $3) RETURNING *",
-      [req.owner, body.data.name, JSON.stringify(body.data.data)],
+      `INSERT INTO projects (owner_key, name, data)
+       SELECT $1, $2, $3::jsonb WHERE (SELECT count(*) FROM projects WHERE owner_key = $1) < $4
+       RETURNING *`,
+      [req.owner, body.data.name, JSON.stringify(body.data.data), MAX_PROJECTS],
     );
+    if (!rows[0]) return res.status(409).json({ error: `Hai raggiunto il massimo di ${MAX_PROJECTS} progetti: eliminane uno per crearne altri.` });
     res.status(201).json(toDto(rows[0]));
   } catch (err) {
     next(err);

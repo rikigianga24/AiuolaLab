@@ -110,6 +110,14 @@ export function sameOrigin(req, res, next) {
   res.status(403).json({ error: "Origine della richiesta non consentita" });
 }
 
+// L'IP di chi chiama. Su Render davanti c'è Cloudflare, quindi req.ip è
+// l'indirizzo di Cloudflare, uguale per tanti visitatori: l'IP vero è in
+// CF-Connecting-IP, che scrive Cloudflare. Fuori da Render l'intestazione
+// non si guarda, perché potrebbe scriverla chiunque.
+export function clientIp(req, env = process.env) {
+  return (env.RENDER && req.get("CF-Connecting-IP")) || req.ip;
+}
+
 // Limite semplice per IP (tentativi di accesso, richieste di reset...).
 export function rateLimit({ max, windowMs }) {
   const hits = new Map();
@@ -121,10 +129,11 @@ export function rateLimit({ max, windowMs }) {
   }, windowMs).unref();
   return (req, res, next) => {
     const now = Date.now();
-    const list = (hits.get(req.ip) || []).filter((t) => t > now - windowMs);
+    const ip = clientIp(req);
+    const list = (hits.get(ip) || []).filter((t) => t > now - windowMs);
     if (list.length >= max) return res.status(429).json({ error: "Troppi tentativi, riprova tra qualche minuto." });
     list.push(now);
-    hits.set(req.ip, list);
+    hits.set(ip, list);
     next();
   };
 }

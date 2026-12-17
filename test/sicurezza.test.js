@@ -355,7 +355,6 @@ describe("input ostili", { skip }, () => {
   });
   test(
     "un anonimo non può riempire il database di progetti senza limiti",
-    { todo: "ALTA: POST /api/projects non ha né rate limit né tetto per proprietario, e accetta ~1 MB a richiesta" },
     async () => {
       const c = client();
       const headers = { "X-Owner-Key": crypto.randomUUID() };
@@ -365,6 +364,26 @@ describe("input ostili", { skip }, () => {
       assert.ok(accepted < 150, `accettati ${accepted} progetti da ~900 KB dallo stesso IP e dispositivo`);
     },
   );
+  test("il limite vale per i progetti nuovi, non per il salvataggio di uno esistente", async () => {
+    const c = client();
+    const headers = { "X-Owner-Key": crypto.randomUUID() };
+    const first = await c("/api/projects", { method: "POST", body: project(), headers });
+    for (let i = 1; i < 30; i++) assert.equal((await c("/api/projects", { method: "POST", body: project(), headers })).status, 201);
+    assert.equal((await c("/api/projects", { method: "POST", body: project(), headers })).status, 429);
+    for (let i = 0; i < 50; i++) assert.equal((await c(`/api/projects/${first.data.id}`, { method: "PUT", body: project(`v${i}`), headers })).status, 200);
+  });
+  test("massimo 100 progetti per proprietario, anche cambiando IP", async () => {
+    const u = await newUser();
+    await query("INSERT INTO projects (owner_key, name, data) SELECT $1, 'x', '{}' FROM generate_series(1, 100)", [`user:${u.id}`]);
+    assert.equal((await u.c("/api/projects", { method: "POST", body: project() })).status, 409);
+  });
+  test("IP del visitatore: CF-Connecting-IP solo su Render", async () => {
+    const { clientIp } = await import("../server/auth.js");
+    const req = { ip: "172.71.1.1", get: (h) => (h === "CF-Connecting-IP" ? "203.0.113.9" : undefined) };
+    assert.equal(clientIp(req, { RENDER: "true" }), "203.0.113.9");
+    assert.equal(clientIp(req, {}), "172.71.1.1");
+    assert.equal(clientIp({ ip: "172.71.1.1", get: () => undefined }, { RENDER: "true" }), "172.71.1.1");
+  });
   test(
     "l'indirizzo push scelto dall'utente non fa collegare il server alla rete interna (SSRF)",
     { todo: "MEDIA: l'endpoint push è un URL qualsiasi, e /test-notification ci fa partire una richiesta dal server" },
