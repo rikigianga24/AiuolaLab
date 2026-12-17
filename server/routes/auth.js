@@ -88,6 +88,8 @@ router.post("/register", limiter, async (req, res, next) => {
     if (mailEnabled()) sendVerification(user).catch((err) => console.warn("[mail] verifica non inviata:", err.message));
     res.status(201).json({ user: publicUser(user) });
   } catch (err) {
+    // due registrazioni insieme con la stessa email: la seconda trova il vincolo UNIQUE
+    if (err.code === "23505" && err.constraint === "users_email_key") return res.status(409).json({ error: "Esiste già un account con questa email." });
     next(err);
   }
 });

@@ -268,7 +268,6 @@ describe("login e sessioni", { skip }, () => {
   });
   test(
     "due registrazioni in contemporanea con la stessa email: 201 e 409, mai 500",
-    { todo: "BASSA: c'è un controllo e poi un INSERT separato; la seconda richiesta prende un 500" },
     async () => {
       const statuses = [];
       const log = console.error;
