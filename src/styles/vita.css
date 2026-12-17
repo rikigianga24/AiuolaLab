@@ -1,0 +1,180 @@
+/* =====================================================================
+   "Vita" dell'interfaccia: hover, icone che si muovono, piccoli feedback.
+   Tutto qui, in un file solo: per spegnere basta togliere l'import.
+   Si usano translate/rotate/scale (e non transform) per non sovrascrivere
+   le trasformazioni che alcuni elementi hanno già. Niente movimento per
+   chi lo ha disattivato nel sistema; gli hover solo dove c'è un mouse.
+   ===================================================================== */
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn-country,
+  .button,
+  .tool-btn,
+  .icon-btn,
+  .chip-btn,
+  .fav-btn,
+  .fq-ideas button,
+  .discover-tabs button {
+    transition: translate 0.25s ease, scale 0.15s ease, box-shadow 0.25s ease, background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  }
+  /* il pulsante "si schiaccia" al clic, anche col dito */
+  :is(.btn-country, .button, .tool-btn, .icon-btn, .chip-btn, .fav-btn, .fq-ideas button, .discover-tabs button):active:not(:disabled) {
+    scale: 0.95;
+  }
+
+  :is(.btn-country, .button, .nav-link, .tool-btn, .icon-btn, .chip-btn, .discover-tabs button, .user-dropdown button) i,
+  .brand-mark,
+  .feature-badge,
+  .badge-round,
+  .fq-num,
+  .fq-ideas img,
+  .scene-plant,
+  .dc-icon,
+  .dc-real,
+  .style-card img {
+    transition: translate 0.35s ease, rotate 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), scale 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  :is(.btn-country, .button, .nav-link, .tool-btn, .chip-btn, .discover-tabs button, .user-dropdown button) i {
+    display: inline-block;
+  }
+  .feature-card,
+  .place-card {
+    transition: translate 0.35s ease, box-shadow 0.35s ease;
+  }
+
+  @media (hover: hover) {
+    /* ---- pulsanti ---- */
+    :is(.btn-country, .button):hover:not(:disabled):not(:active) {
+      translate: 0 -2px;
+      box-shadow: 0 7px 16px rgba(80, 60, 30, 0.16);
+    }
+    :is(.btn-country, .button, .chip-btn, .discover-tabs button):hover:not(:disabled) i {
+      rotate: -12deg;
+      scale: 1.15;
+    }
+    :is(.btn-country, .button):hover:not(:disabled) i.fa-arrow-right {
+      rotate: 0deg;
+      scale: 1;
+      translate: 5px 0;
+    }
+    :is(.chip-btn, .discover-tabs button, .fq-ideas button):hover:not(:disabled):not(:active) {
+      translate: 0 -2px;
+    }
+
+    /* ---- strumenti dell'editor: solo l'icona, per non distrarre ---- */
+    :is(.tool-btn, .icon-btn):hover:not(:disabled) i {
+      scale: 1.2;
+      rotate: -8deg;
+    }
+    .icon-btn:hover i:is(.fa-xmark, .fa-gear, .fa-rotate, .fa-rotate-right) {
+      rotate: 90deg;
+    }
+
+    /* ---- barra in alto: ogni icona col suo gesto ---- */
+    .app-navbar .brand:hover .brand-mark {
+      rotate: 360deg;
+    }
+    .nav-link:hover i.fa-heart,
+    .fav-btn:hover i {
+      animation: vita-battito 0.9s ease infinite;
+    }
+    .nav-link:hover i.fa-book-open {
+      rotate: -15deg;
+      scale: 1.2;
+    }
+    .nav-link:hover i.fa-lightbulb {
+      animation: vita-dondola 0.9s ease infinite;
+    }
+    .nav-link:hover i.fa-trowel {
+      animation: vita-scava 0.8s ease infinite;
+    }
+    .nav-link:hover i.fa-calendar-days {
+      rotate: 12deg;
+      scale: 1.2;
+    }
+    .nav-link:hover i.fa-user {
+      translate: 0 -3px;
+      scale: 1.15;
+    }
+    .user-dropdown button:hover i {
+      translate: 3px 0;
+    }
+
+    /* ---- home ---- */
+    .feature-card:hover,
+    .place-card:hover {
+      translate: 0 -6px;
+    }
+    .feature-card:hover .feature-badge {
+      rotate: 360deg;
+      scale: 1.1;
+    }
+    .fq-steps li:hover .badge-round {
+      rotate: -14deg;
+      scale: 1.12;
+    }
+    .fq-steps li:hover .fq-num {
+      scale: 1.2;
+    }
+    .fq-ideas button:hover img {
+      rotate: 25deg;
+      scale: 1.25;
+    }
+    .place-card:hover .scene-plant {
+      scale: 1.1;
+      animation: vita-vento 2s ease-in-out infinite;
+    }
+    .place-card:hover .scene-plant.p1 {
+      animation-delay: -0.6s;
+    }
+    .place-card:hover .scene-plant.p2 {
+      animation-delay: -1.2s;
+    }
+
+    /* ---- schede di piante e stili ---- */
+    .discover-card:hover .dc-icon {
+      rotate: 10deg;
+      scale: 1.12;
+    }
+    .discover-card:hover .dc-real,
+    .style-card:hover img {
+      scale: 1.06;
+    }
+  }
+
+  /* comparsa morbida scorrendo (solo nei browser che la sanno fare da soli) */
+  @supports (animation-timeline: view()) {
+    .feature-card,
+    .place-card,
+    .fq-steps li {
+      animation: vita-entra linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
+  }
+}
+
+@keyframes vita-battito {
+  0%, 60%, 100% { scale: 1; }
+  15% { scale: 1.35; }
+  30% { scale: 1.05; }
+  45% { scale: 1.25; }
+}
+@keyframes vita-dondola {
+  0%, 100% { rotate: 0deg; }
+  25% { rotate: -18deg; }
+  75% { rotate: 18deg; }
+}
+@keyframes vita-scava {
+  0%, 100% { rotate: 0deg; translate: 0 0; }
+  40% { rotate: -28deg; translate: 0 2px; }
+  70% { rotate: 10deg; translate: 0 -3px; }
+}
+@keyframes vita-vento {
+  0%, 100% { rotate: -5deg; }
+  50% { rotate: 6deg; }
+}
+@keyframes vita-entra {
+  from { opacity: 0.15; }
+  to { opacity: 1; }
+}

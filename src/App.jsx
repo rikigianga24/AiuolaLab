@@ -14,6 +14,7 @@ import Footer from "./components/Footer";
 import Home from "./components/Home";
 import "./styles/discover.css";
 import "./styles/calendar.css";
+import "./styles/vita.css";
 import Navbar from "./components/Navbar";
 import CookieBanner from "./components/CookieBanner";
 import { SessionProvider, useSession } from "./lib/session";
