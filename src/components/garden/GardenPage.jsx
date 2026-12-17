@@ -25,6 +25,7 @@ import ConfirmDialog from "../ConfirmDialog";
 import GardenStage from "./GardenStage";
 import SidePanel from "./SidePanel";
 import Tour from "./Tour";
+import InvitoPremium from "./InvitoPremium";
 import PrintDialog from "./PrintDialog";
 import { Blossom } from "./PlanSymbols";
 import { Compass, OrientationDialog } from "./Orientation";
@@ -1259,6 +1260,8 @@ export default function GardenPage() {
 
       {/* la guida parte dopo la scelta sui cookie, per non sovrapporsi al banner */}
       <Tour open={tourOpen && Boolean(consent)} onClose={() => setTourOpen(false)} />
+
+      <InvitoPremium tab={tab} mode={mode} beds={project.beds} hidden={(tourOpen && Boolean(consent)) || !consent || printOpen || Boolean(confirm) || (isMobile && sheetOpen)} />
 
       {confirm && (
         <ConfirmDialog

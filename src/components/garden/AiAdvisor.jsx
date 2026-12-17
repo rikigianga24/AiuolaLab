@@ -140,6 +140,7 @@ export default function AiAdvisor({ bed, environment, onUpdateBed, onApply }) {
       });
       setProposal(res);
       if (res.quota) setQuota(res.quota);
+      if (res.quota?.plan === "free" && res.quota.remaining <= 0) window.dispatchEvent(new Event("aiuolalab:quota-finita"));
       setStatus({ loading: false, error: null });
     } catch (err) {
       if (err.data?.quota) setQuota(err.data.quota);
