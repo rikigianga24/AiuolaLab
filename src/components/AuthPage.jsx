@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { authApi } from "../lib/api";
 import { getIconUrl } from "../lib/plantIcons";
@@ -79,6 +79,14 @@ function AuthForm({ initialMode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const [resetEmail, setResetEmail] = useState(null);
+  useEffect(() => {
+    if (!resetToken) return;
+    authApi
+      .resetInfo(resetToken)
+      .then((r) => setResetEmail(r.email))
+      .catch((err) => setStatus({ busy: false, error: err.message, info: null }));
+  }, [resetToken]);
   const t = TEXTS[mode];
   const googleError = GOOGLE_ERRORS[params.get("errore")];
   const showGoogle = features.google && (mode === "login" || mode === "register");
@@ -103,7 +111,7 @@ function AuthForm({ initialMode }) {
         return;
       }
       await authApi.reset(resetToken, form.password);
-      window.location.replace("/account");
+      window.location.replace("/accedi?reimpostata=1");
     } catch (err) {
       setStatus({ busy: false, error: err.message, info: null });
     }
@@ -134,6 +142,15 @@ function AuthForm({ initialMode }) {
         </Notice>
       ) : (
         <form onSubmit={submit}>
+          {location.state?.notice && mode === "login" && <Notice>{location.state.notice}</Notice>}
+          {params.get("reimpostata") && mode === "login" && (
+            <Notice kind="success">Password salvata: ora accedi. Per sicurezza abbiamo disattivato i link di condivisione e le notifiche sul telefono, li puoi riattivare.</Notice>
+          )}
+          {mode === "reset" && resetEmail && (
+            <Notice kind="warning">
+              Stai scegliendo la password dell'account <strong>{resetEmail}</strong>. Se non è il tuo indirizzo, chiudi questa pagina: qualcuno ti ha mandato il link del suo account.
+            </Notice>
+          )}
           {googleError && <Notice kind={params.get("errore") === "google-nuovo" ? "info" : "warning"}>{googleError}</Notice>}
           {showGoogle && mode === "login" && <GoogleButton mode="login" next={location.state?.from} />}
           {mode === "register" && (
@@ -215,7 +232,7 @@ function AuthForm({ initialMode }) {
           )}
           {status.error && <Notice kind="danger">{status.error}</Notice>}
           {status.info && <Notice kind="success">{status.info}</Notice>}
-          <button className={`btn-country is-primary auth-submit ${status.busy ? "is-busy" : ""}`} type="submit" disabled={status.busy}>
+          <button className={`btn-country is-primary auth-submit ${status.busy ? "is-busy" : ""}`} type="submit" disabled={status.busy || (mode === "reset" && !resetEmail)}>
             {status.busy ? <i className="fa-solid fa-spinner fa-spin" /> : <i className="fa-solid fa-seedling" />} {t.button}
           </button>
         </form>

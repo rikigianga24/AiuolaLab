@@ -7,6 +7,7 @@ import { Router } from "express";
 import { createSession, parseCookies, randomToken } from "../auth.js";
 import { config, PRIVACY_VERSION, TERMS_VERSION } from "../config.js";
 import { hasDatabase, query } from "../db.js";
+import { revokeAccess } from "./auth.js";
 
 const router = Router();
 const STATE_COOKIE = "al_google";
@@ -131,7 +132,7 @@ router.get("/callback", async (req, res, next) => {
         [email, claims.sub],
       ));
       user = rows[0];
-      if (user?.was_unverified) await query("DELETE FROM sessions WHERE user_id = $1", [user.id]);
+      if (user?.was_unverified) await revokeAccess(user.id);
     }
     // 3) nuovo account: serve l'accettazione dell'informativa
     let created = false;

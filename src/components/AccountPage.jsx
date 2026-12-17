@@ -482,8 +482,9 @@ export default function AccountPage() {
   const [verifyMsg, setVerifyMsg] = useState(null);
   const verifyToken = params.get("verifica");
 
+  const needsLogin = Boolean(verifyToken) && !loading && !user;
   useEffect(() => {
-    if (!verifyToken) return;
+    if (!verifyToken || loading || !user) return;
     authApi
       .verify(verifyToken)
       .then(() => {
@@ -492,7 +493,20 @@ export default function AccountPage() {
       })
       .catch((err) => setVerifyMsg({ kind: "danger", text: err.message }))
       .finally(() => setParams({}, { replace: true }));
-  }, [verifyToken, refresh, setParams]);
+  }, [verifyToken, loading, user, refresh, setParams]);
+
+  if (needsLogin) {
+    return (
+      <Navigate
+        to="/accedi"
+        replace
+        state={{
+          from: `/account?verifica=${encodeURIComponent(verifyToken)}`,
+          notice: "Per confermare l'indirizzo accedi con l'account che hai creato. Se non l'hai creato tu, non accedere e ignora l'email.",
+        }}
+      />
+    );
+  }
 
   // senza account si va alla pagina di accesso (anche per il link di reset)
   if (!loading && !user && !verifyToken && !verifyMsg) return <Navigate to={`/accedi${search}`} replace state={{ from: "/account" }} />;

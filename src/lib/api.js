@@ -62,6 +62,7 @@ export const authApi = {
   verify: (token) => request("/auth/verify", { method: "POST", body: { token } }),
   resendVerification: () => request("/auth/resend-verification", { method: "POST", body: {} }),
   forgot: (email) => request("/auth/forgot", { method: "POST", body: { email } }),
+  resetInfo: (token) => request("/auth/reset/info", { method: "POST", body: { token } }),
   reset: (token, password) => request("/auth/reset", { method: "POST", body: { token, password } }),
 };
 

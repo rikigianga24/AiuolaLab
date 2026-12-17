@@ -45,6 +45,15 @@ async function consumeToken(token, purpose) {
   return rows[0]?.user_id ?? null;
 }
 
+// Dopo un recupero dell'account chi c'era prima non deve continuare a vedere
+// niente: via i dispositivi delle notifiche e i link di condivisione.
+export async function revokeAccess(userId) {
+  await query("DELETE FROM sessions WHERE user_id = $1", [userId]);
+  await query("DELETE FROM push_subscriptions WHERE user_id = $1", [userId]);
+  await query("DELETE FROM auth_tokens WHERE user_id = $1", [userId]);
+  await query("UPDATE projects SET share_token = NULL WHERE owner_key = $1", [`user:${userId}`]);
+}
+
 async function sendVerification(user) {
   const token = await issueToken(user.id, "verify", 72);
   const url = `${config.appUrl}/account?verifica=${encodeURIComponent(token)}`;
@@ -123,6 +132,14 @@ router.post("/logout", async (req, res, next) => {
 
 router.post("/verify", limiter, async (req, res, next) => {
   try {
+    // il link da solo non basta: deve aprirlo chi è entrato in quell'account,
+    // altrimenti chi si registra con l'email di un altro se la fa confermare da lui
+    const { rows } = await query("SELECT user_id FROM auth_tokens WHERE token_hash = $1 AND purpose = 'verify' AND expires_at > now()", [
+      hashToken(String(req.body?.token ?? "")),
+    ]);
+    if (rows[0] && rows[0].user_id !== req.user?.id) {
+      return res.status(401).json({ error: "Per confermare l'indirizzo accedi con l'account che hai appena creato.", code: "accedi" });
+    }
     const userId = await consumeToken(req.body?.token ?? "", "verify");
     if (!userId) return res.status(400).json({ error: "Link di conferma non valido o scaduto." });
     await query("UPDATE users SET email_verified_at = now() WHERE id = $1", [userId]);
@@ -170,6 +187,21 @@ router.post("/forgot", limiter, async (req, res, next) => {
   }
 });
 
+// Di quale account è il link: la pagina lo mostra prima di far scegliere la password.
+router.post("/reset/info", limiter, async (req, res, next) => {
+  try {
+    const { rows } = await query(
+      `SELECT u.email FROM auth_tokens t JOIN users u ON u.id = t.user_id
+       WHERE t.token_hash = $1 AND t.purpose = 'reset' AND t.expires_at > now()`,
+      [hashToken(String(req.body?.token ?? ""))],
+    );
+    if (!rows[0]) return res.status(400).json({ error: "Link non valido o scaduto." });
+    res.json({ email: rows[0].email });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post("/reset", limiter, async (req, res, next) => {
   const body = z.object({ token: z.string().max(200), password: Password }).safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: body.error.issues[0]?.message ?? "Dati non validi" });
@@ -180,8 +212,9 @@ router.post("/reset", limiter, async (req, res, next) => {
       userId,
       await hashPassword(body.data.password),
     ]);
-    await query("DELETE FROM sessions WHERE user_id = $1", [userId]);
-    await createSession(res, userId);
+    // niente accesso automatico: chi ha aperto il link deve poi entrare
+    // scrivendo email e password, così non finisce nell'account di un altro
+    await revokeAccess(userId);
     res.json({ ok: true });
   } catch (err) {
     next(err);
