@@ -386,7 +386,6 @@ describe("input ostili", { skip }, () => {
   });
   test(
     "l'indirizzo push scelto dall'utente non fa collegare il server alla rete interna (SSRF)",
-    { todo: "MEDIA: l'endpoint push è un URL qualsiasi, e /test-notification ci fa partire una richiesta dal server" },
     async () => {
       let connections = 0;
       const internal = net.createServer((s) => { connections++; s.destroy(); });
@@ -403,6 +402,11 @@ describe("input ostili", { skip }, () => {
             keys: { p256dh: ecdh.generateKeys("base64url"), auth: crypto.randomBytes(16).toString("base64url") },
           },
         });
+        // anche se fosse già nel database da prima della correzione
+        await query("INSERT INTO push_subscriptions VALUES ($1, $2, $3)", [
+          `https://127.0.0.1:${internal.address().port}/vecchio`, u.id,
+          JSON.stringify({ p256dh: ecdh.getPublicKey("base64url"), auth: crypto.randomBytes(16).toString("base64url") }),
+        ]);
         await u.c("/api/account/test-notification", { method: "POST", body: {} });
       } finally {
         console.warn = log;
@@ -411,6 +415,12 @@ describe("input ostili", { skip }, () => {
       assert.equal(connections, 0);
     },
   );
+});
+
+test("indirizzi push: solo i servizi dei browser", async () => {
+  const { isPushEndpoint } = await import("../server/notify.js");
+  for (const ok of ["https://fcm.googleapis.com/fcm/send/abc", "https://updates.push.services.mozilla.com/wpush/v2/x", "https://web.push.apple.com/QG", "https://wns2-par02p.notify.windows.com/w/?token=x"]) assert.ok(isPushEndpoint(ok), ok);
+  for (const no of ["http://fcm.googleapis.com/x", "https://127.0.0.1/x", "https://169.254.169.254/", "https://fcm.googleapis.com.evil.example/x", "https://evilpush.apple.com.example/", "https://fcm.googleapis.com:8443/x", "https://user@fcm.googleapis.com/x", "non-un-url"]) assert.ok(!isPushEndpoint(no), no);
 });
 
 describe("consulente IA", { skip }, () => {

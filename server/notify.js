@@ -156,12 +156,30 @@ export async function sendMail(to, subject, content, { fetchImpl, replyTo } = {}
   }
 }
 
+// L'indirizzo a cui spedire una notifica lo manda il browser: si accettano
+// solo i servizi push dei browser, altrimenti un utente potrebbe far
+// collegare il server a qualsiasi macchina, anche interna (SSRF).
+const PUSH_HOSTS = ["fcm.googleapis.com", "android.googleapis.com", "push.services.mozilla.com", "push.apple.com", "notify.windows.com"];
+export function isPushEndpoint(endpoint) {
+  try {
+    const u = new URL(endpoint);
+    return u.protocol === "https:" && !u.port && !u.username && !u.password && PUSH_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith(`.${h}`));
+  } catch {
+    return false;
+  }
+}
+
 // Invia una notifica a tutti i dispositivi dell'utente; rimuove quelli scaduti.
 export async function sendPush(userId, payload) {
   if (!config.push.enabled) return 0;
   const { rows } = await query("SELECT endpoint, keys FROM push_subscriptions WHERE user_id = $1", [userId]);
   let sent = 0;
   for (const row of rows) {
+    // anche le iscrizioni salvate prima del controllo
+    if (!isPushEndpoint(row.endpoint)) {
+      console.warn("[push] indirizzo non di un servizio push, ignorato");
+      continue;
+    }
     try {
       await webpush.sendNotification({ endpoint: row.endpoint, keys: row.keys }, JSON.stringify(payload), { TTL: 12 * 3600, urgency: payload.urgent ? "high" : "normal" });
       sent += 1;

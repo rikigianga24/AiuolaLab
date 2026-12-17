@@ -6,7 +6,7 @@ import { cancelAllForUser } from "../billing.js";
 import { reportError } from "../monitor.js";
 import { config } from "../config.js";
 import { query } from "../db.js";
-import { emailLayout, mailEnabled, pushEnabled, sendMail, sendPush } from "../notify.js";
+import { emailLayout, isPushEndpoint, mailEnabled, pushEnabled, sendMail, sendPush } from "../notify.js";
 import { testMessage } from "../pushMessages.js";
 
 const router = Router();
@@ -100,7 +100,7 @@ router.post("/push", async (req, res, next) => {
   const body = z
     .object({ endpoint: z.string().url().max(1000), keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }) })
     .safeParse(req.body);
-  if (!body.success) return res.status(400).json({ error: "Iscrizione non valida" });
+  if (!body.success || !isPushEndpoint(body.data.endpoint)) return res.status(400).json({ error: "Iscrizione non valida" });
   if (!pushEnabled()) return res.status(503).json({ error: "Notifiche push non configurate sul server" });
   try {
     await query(
