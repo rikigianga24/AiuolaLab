@@ -245,7 +245,11 @@ function AuthForm({ initialMode }) {
 export default function AuthPage({ mode }) {
   const { user, loading } = useSession();
   const { search } = useLocation();
-  if (!loading && user) return <Navigate to="/account" replace />;
+  // si manda all'account solo chi era già collegato aprendo la pagina: dopo
+  // l'accesso dal modulo decide il modulo dove andare
+  const [alreadyIn, setAlreadyIn] = useState(null);
+  if (!loading && alreadyIn === null) setAlreadyIn(Boolean(user));
+  if (alreadyIn && user) return <Navigate to="/account" replace />;
 
   return (
     <div className="page auth-page">

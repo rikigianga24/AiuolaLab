@@ -82,7 +82,6 @@ test.describe("account", () => {
     await expect(page.locator(".user-chip")).toBeAttached();
   });
   test("dopo l'accesso si arriva sul calendario", async ({ page }) => {
-    test.fail(true, "BASSA: AuthPage reindirizza a /account appena c'è l'utente e scavalca navigate('/calendario')");
     const email = await register(page);
     await logout(page);
     await page.goto("/accedi");
