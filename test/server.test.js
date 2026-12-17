@@ -29,7 +29,7 @@ const FAKE_PROPOSAL = {
 };
 // Finto Paddle (ambiente di prova): abbonamenti in memoria, chiamate registrate.
 const WEBHOOK_SECRET = crypto.randomBytes(24).toString("hex");
-const paddle = { calls: [], subs: new Map(), transactions: [], fail: false };
+const paddle = { calls: [], subs: new Map(), customers: new Map(), transactions: [], fail: false };
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
 function fakePaddle(url, opts = {}) {
   const u = new URL(url);
@@ -45,6 +45,14 @@ function fakePaddle(url, opts = {}) {
   };
   if (method === "POST" && u.pathname === "/transactions") return json({ data: { id: `txn_${paddle.calls.length}`, status: "draft" } }, 201);
   if (method === "GET" && u.pathname === "/transactions") return json({ data: paddle.transactions });
+  if (method === "POST" && u.pathname === "/customers") {
+    const c = { id: `ctm_${crypto.randomUUID()}`, email: body.email, status: "active" };
+    paddle.customers.set(c.id, c);
+    return json({ data: c }, 201);
+  }
+  const customer = u.pathname.match(/^\/customers\/([^/]+)$/);
+  if (method === "GET" && customer && paddle.customers.has(customer[1])) return json({ data: paddle.customers.get(customer[1]) });
+  if (method === "GET" && u.pathname === "/adjustments") return json({ data: [] });
   if (method === "POST" && u.pathname === "/adjustments") return json({ data: { id: "adj_1", status: "pending_approval" } }, 201);
   if (method === "POST" && /^\/customers\/[^/]+\/portal-sessions$/.test(u.pathname)) {
     return json({ data: { urls: { general: { overview: "https://sandbox-customer-portal.paddle.com/x" }, subscriptions: [{ update_subscription_payment_method: "https://sandbox-customer-portal.paddle.com/pm" }] } } }, 201);
@@ -462,7 +470,9 @@ test("abbonamento Premium: pagamento, avvisi di Paddle, disdetta, recesso e canc
   assert.equal(created.body.custom_data.user_id, userId, "Paddle riceve l'id dell'account");
 
   // avvisi: firma sbagliata scartata, quello vero attiva Premium
-  const sub = paddleSub(`sub_${Date.now()}`, userId);
+  const customerId = created.body.customer_id;
+  assert.equal(paddle.customers.get(customerId).email, email, "il cliente Paddle lo crea il server, con l'email dell'account");
+  const sub = paddleSub(`sub_${Date.now()}`, userId, { customer_id: customerId });
   const event = { event_id: `evt_${Date.now()}`, event_type: "subscription.created", data: sub };
   r = await webhook(event, { secret: "segreto-sbagliato" });
   assert.equal(r.status, 401);
@@ -509,7 +519,7 @@ test("abbonamento Premium: pagamento, avvisi di Paddle, disdetta, recesso e canc
   assert.equal(r.data.refundRequested, true);
   assert.equal(r.data.subscription.active, false);
   assert.ok(r.data.subscription.withdrawnAt);
-  const refund = paddle.calls.find((c) => c.path === "/adjustments");
+  const refund = paddle.calls.find((c) => c.method === "POST" && c.path === "/adjustments");
   assert.deepEqual([refund.body.action, refund.body.type, refund.body.transaction_id], ["refund", "full", "txn_pagata"]);
   r = await api("/api/auth/me");
   assert.equal(r.data.user.plan, "free");
@@ -522,7 +532,7 @@ test("abbonamento Premium: pagamento, avvisi di Paddle, disdetta, recesso e canc
   await pool.query("UPDATE users SET plan = 'free' WHERE id = $1", [userId]);
 
   // un nuovo abbonamento collegato dalla transazione di pagamento
-  const sub2 = paddleSub(`sub2_${Date.now()}`, null, { custom_data: null });
+  const sub2 = paddleSub(`sub2_${Date.now()}`, null, { custom_data: null, customer_id: customerId });
   r = await webhook({ event_id: `evt_tx_${Date.now()}`, event_type: "transaction.completed", data: { id: "txn_2", subscription_id: sub2.id, custom_data: { user_id: userId } } });
   assert.equal(r.status, 200);
   r = await api("/api/auth/me");

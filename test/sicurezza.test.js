@@ -67,7 +67,9 @@ async function newUser(email = `${crypto.randomUUID()}@test.invalid`) {
   const c = client();
   const r = await c("/api/auth/register", { method: "POST", body: { email, password: PASSWORD, privacy: true } });
   assert.equal(r.status, 201);
-  return { c, email, id: r.data.user.id };
+  const id = r.data.user.id;
+  await query("UPDATE users SET paddle_customer_id = $2 WHERE id = $1", [id, `ctm_${id}`]);
+  return { c, email, id };
 }
 
 const project = (name = "Aiuola") => ({ name, data: { beds: [] } });
@@ -93,7 +95,7 @@ const subscriptionEvent = (userId, priceId, id = `sub_${crypto.randomUUID()}`) =
   event_type: "subscription.created",
   data: {
     id,
-    customer_id: "ctm_prova",
+    customer_id: `ctm_${userId}`,
     status: "active",
     custom_data: { user_id: userId },
     items: [{ price: { id: priceId, billing_cycle: { interval: "month" } } }],
