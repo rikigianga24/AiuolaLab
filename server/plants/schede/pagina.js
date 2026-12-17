@@ -23,10 +23,26 @@ export function tossicita(plant) {
   return tox && (tox.to.includes("dog") || tox.to.includes("cat")) ? tox : null;
 }
 
-function guscio({ origin, path, title, description, jsonld, body }) {
+// La stessa barra dell'app (vedi src/components/Navbar.jsx), in HTML semplice.
+const LINKS = [
+  ["/piante", "Scopri le piante", "fa-heart"],
+  ["/stili", "Stili", "fa-book-open"],
+  ["/guida", "Guida", "fa-lightbulb"],
+  ["/gardencanvas", "Progetta", "fa-trowel"],
+  ["/calendario", "Calendario", "fa-calendar-days"],
+  ["/aboutme", "Chi sono", "fa-user"],
+];
+const NAVBAR = `<nav class="navbar app-navbar" aria-label="Navigazione principale">
+<div class="navbar-brand"><a href="/" class="navbar-item brand"><span class="brand-mark"><img src="/icons/icon.svg" alt="" width="26" height="26"></span><span class="brand-name">Aiuola<span>Lab</span></span></a>
+<button class="navbar-burger" aria-label="Menu" aria-expanded="false"><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span></button></div>
+<div class="navbar-menu"><div class="navbar-start nav-links">${LINKS.map(([to, label, icon]) => `<a class="navbar-item nav-link${to === "/piante" ? " active" : ""}" href="${to}"><i class="fa-solid ${icon}" aria-hidden="true"></i><span>${label}</span></a>`).join("")}</div>
+<div class="navbar-end nav-auth"><a class="navbar-item nav-login" href="/accedi"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> Accedi</a><a class="btn-country is-primary is-small nav-register" href="/registrati"><i class="fa-solid fa-seedling" aria-hidden="true"></i> Registrati</a></div></div>
+</nav>`;
+
+function guscio({ origin, fogli = [], path, title, description, jsonld, body }) {
   const url = origin + path;
   return `<!doctype html>
-<html lang="it">
+<html lang="it" class="theme-light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -35,6 +51,7 @@ function guscio({ origin, path, title, description, jsonld, body }) {
 <link rel="canonical" href="${esc(url)}">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+${fogli.map((f) => `<link rel="stylesheet" href="${esc(f)}">`).join("\n")}
 <link rel="stylesheet" href="/schede.css">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="AiuolaLab">
@@ -48,15 +65,15 @@ function guscio({ origin, path, title, description, jsonld, body }) {
 <script src="/schede.js" defer></script>
 </head>
 <body>
-<header class="testa"><a class="logo" href="/">Aiuola<span>Lab</span></a><nav><a href="/piante">Piante</a><a href="/stili">Stili</a><a href="/guida">Guida</a><a class="btn" href="/gardencanvas">Progetta</a></nav></header>
-<main>${body}</main>
-<footer><a href="/">Home</a><a href="/piante/tutte">Tutte le schede</a><a href="/privacy">Privacy</a><a href="/cookie">Cookie</a><a href="/termini">Termini</a></footer>
+${NAVBAR}
+<main class="scheda">${body}</main>
+<footer class="scheda-piede"><a href="/">Home</a><a href="/piante/tutte">Tutte le schede</a><a href="/privacy">Privacy</a><a href="/cookie">Cookie</a><a href="/termini">Termini</a></footer>
 </body>
 </html>
 `;
 }
 
-export function paginaPianta([slug, nome, sci, potatura], origin) {
+export function paginaPianta([slug, nome, sci, potatura], origin, fogli = []) {
   const p = bySci.get(sci);
   if (!p) throw new Error(`Scheda "${slug}": "${sci}" non è nel catalogo`);
   const tox = tossicita(p);
@@ -81,6 +98,7 @@ export function paginaPianta([slug, nome, sci, potatura], origin) {
   const description = `${nome}: esposizione, acqua${p.floweringMonths?.length ? ", quando fiorisce" : ""}, quando potare e sicurezza per cani e gatti. Scheda di coltivazione in italiano.`;
   return guscio({
     origin,
+    fogli,
     path,
     title: `${nome}: coltivazione, acqua e potatura | AiuolaLab`,
     description,
@@ -113,10 +131,11 @@ ${simili.length ? `<h2>Potrebbero piacerti</h2><p class="simili">${simili.map((s
   });
 }
 
-export function paginaIndice(origin) {
+export function paginaIndice(origin, fogli = []) {
   const ordinate = [...SCHEDE].sort((a, b) => a[1].localeCompare(b[1], "it"));
   return guscio({
     origin,
+    fogli,
     path: "/piante/tutte",
     title: "Schede delle piante da giardino e da balcone | AiuolaLab",
     description: `${SCHEDE.length} schede di coltivazione in italiano: esposizione, acqua, fioritura, potatura e sicurezza per cani e gatti.`,

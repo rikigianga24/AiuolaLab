@@ -1,6 +1,27 @@
 // Schede delle piante: foto esterna solo col consenso (o dopo un clic) e
 // statistiche di visita senza cookie, come nel resto del sito.
 (() => {
+  // menu a tendina sul telefono
+  const burger = document.querySelector(".navbar-burger");
+  burger?.addEventListener("click", () => {
+    const aperto = burger.classList.toggle("is-active");
+    burger.setAttribute("aria-expanded", String(aperto));
+    document.querySelector(".navbar-menu")?.classList.toggle("is-active", aperto);
+    document.querySelector(".app-navbar")?.classList.toggle("is-open", aperto);
+  });
+  // chi ha già fatto l'accesso non deve vedere "Accedi" e "Registrati"
+  fetch("/api/auth/me")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => {
+      if (!d?.user) return;
+      const a = document.createElement("a");
+      a.className = "navbar-item nav-login";
+      a.href = "/account";
+      a.textContent = "Il mio account";
+      document.querySelector(".nav-auth")?.replaceChildren(a);
+    })
+    .catch(() => {});
+
   const box = document.querySelector("[data-foto]");
   if (box) {
     const mostra = async () => {

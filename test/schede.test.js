@@ -36,5 +36,5 @@ test("tossicità solo dove verificata, mai «sicura» per esclusione", () => {
 
 test("le foto esterne non si caricano senza clic o consenso", () => {
   const html = paginaPianta(trova("tulipano"), origin);
-  assert.doesNotMatch(html, /<img/);
+  assert.doesNotMatch(html, /<img[^>]+src="(?!\/icons\/)/);
 });
