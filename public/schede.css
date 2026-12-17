@@ -1,0 +1,41 @@
+/* Stile delle schede pubbliche delle piante (/piante/<slug>). */
+:root{--cream:#f7f1e3;--paper:#fffdf7;--sage-dark:#56653b;--sage-soft:#e7ecd9;--terracotta:#a9532f;--ink:#3a3226;--ink-soft:#5e5341;--line:rgba(111,78,55,.18)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--terracotta)}
+h1,h2,.logo{font-family:"Playfair Display",Georgia,serif;line-height:1.2}
+.testa{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding:.75rem 1.25rem;background:var(--paper);border-bottom:1px solid var(--line)}
+.logo{font-size:1.5rem;font-weight:700;color:var(--sage-dark);text-decoration:none}
+.logo span{color:var(--terracotta)}
+.testa nav{display:flex;align-items:center;gap:1rem}
+.testa nav a:not(.btn){color:var(--ink);text-decoration:none}
+.testa nav a:not(.btn):hover{color:var(--terracotta)}
+.btn,.foto button{display:inline-block;padding:.55rem 1.2rem;border:0;border-radius:999px;background:var(--terracotta);color:#fff;font:inherit;font-weight:700;text-decoration:none;cursor:pointer;transition:transform .2s,box-shadow .2s}
+.btn:hover,.foto button:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(80,60,30,.2)}
+.btn.grande{padding:.8rem 1.6rem;margin:1.25rem 0 .5rem}
+main{max-width:760px;margin:0 auto;padding:1.5rem 1.25rem 3rem}
+.briciole{font-size:.88rem;color:var(--ink-soft);margin:0}
+h1{font-size:2.2rem;margin:.6rem 0 .1rem;color:var(--sage-dark)}
+h2{font-size:1.4rem;margin:2.2rem 0 .6rem;color:var(--sage-dark)}
+.sci{margin:0;font-style:italic;color:var(--ink-soft)}
+.intro{font-size:1.1rem}
+.foto{margin:1rem 0 0;padding:1.5rem;background:var(--sage-soft);border-radius:18px;text-align:center}
+.foto small{display:block;margin-top:.6rem;font-size:.8rem;color:var(--ink-soft);line-height:1.4}
+.foto.piena{padding:0;background:none}
+.foto img{display:block;width:100%;max-height:420px;object-fit:cover;border-radius:18px}
+dl{display:grid;grid-template-columns:8.5rem 1fr;margin:0;background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:.4rem 1.1rem}
+dt,dd{margin:0;padding:.55rem 0}
+dt{font-weight:700;color:var(--sage-dark)}
+.nota{font-size:.88rem;color:var(--ink-soft)}
+.avviso{padding:.9rem 1.1rem;background:var(--paper);border:1px solid var(--line);border-left:4px solid #e2b13c;border-radius:12px}
+.avviso.pericolo{border-left-color:#b3382c;background:#fdf0ec}
+.simili{display:flex;flex-wrap:wrap;gap:.5rem}
+.simili a{padding:.4rem .9rem;background:var(--paper);border:1px solid var(--line);border-radius:999px;text-decoration:none;transition:transform .2s,border-color .2s}
+.simili a:hover{transform:translateY(-2px);border-color:var(--terracotta)}
+.indice{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.7rem}
+.indice a{display:block;height:100%;padding:.7rem .9rem;background:var(--paper);border:1px solid var(--line);border-radius:14px;text-decoration:none;font-weight:600;color:var(--sage-dark);transition:transform .2s,box-shadow .2s}
+.indice a:hover{transform:translateY(-3px);box-shadow:0 8px 18px rgba(80,60,30,.12)}
+.indice small{display:block;font-weight:400;font-style:italic;color:var(--ink-soft)}
+footer{display:flex;justify-content:center;gap:1.25rem;flex-wrap:wrap;padding:1.5rem;border-top:1px solid var(--line);font-size:.88rem}
+@media (max-width:520px){dl{grid-template-columns:1fr}dt{padding-bottom:0}dd{padding-top:.1rem}.testa nav a:not(.btn){display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}

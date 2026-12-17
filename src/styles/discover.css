@@ -494,3 +494,6 @@
   cursor: pointer;
   max-width: 62vw;
 }
+
+.discover-schede { margin-top: 0.9rem; }
+.discover-schede a { display: inline-flex; gap: 0.5rem; align-items: center; font-weight: 600; color: var(--terracotta-dark); text-decoration: underline; text-underline-offset: 3px; }

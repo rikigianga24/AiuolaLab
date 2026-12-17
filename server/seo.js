@@ -4,6 +4,7 @@
 import { STYLE_BY_ID } from "../src/lib/gardenStyles.js";
 import { DEFAULT_IMAGE, SITE_NAME, SITEMAP_PATHS, pageMeta, sharedMeta } from "../src/lib/seo.js";
 import { config } from "./config.js";
+import { SCHEDE } from "./plants/schede/elenco.js";
 import { findShared } from "./routes/shared.js";
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -110,7 +111,7 @@ export function renderIndex(html, meta, { origin, pathname }) {
 }
 
 export function sitemapXml(origin) {
-  const urls = SITEMAP_PATHS.map((p) => `  <url><loc>${esc(origin + p)}</loc></url>`).join("\n");
+  const urls = [...SITEMAP_PATHS, "/piante/tutte", ...SCHEDE.map((s) => `/piante/${s[0]}`)].map((p) => `  <url><loc>${esc(origin + p)}</loc></url>`).join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
 

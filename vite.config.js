@@ -58,7 +58,9 @@ export default defineConfig(({ command }) => ({
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,ico,woff2}"],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-        navigateFallbackDenylist: [/^\/api\//],
+        // le schede delle piante sono pagine HTML a sé: non vanno sostituite dall'app né scaricate in anticipo
+        navigateFallbackDenylist: [/^\/api\//, /^\/piante\/./],
+        globIgnores: ["piante/**", "schede.css", "schede.js"],
         // gestione delle notifiche push (public/push-sw.js)
         importScripts: ["push-sw.js"],
         runtimeCaching: [

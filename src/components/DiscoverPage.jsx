@@ -302,6 +302,11 @@ export default function DiscoverPage() {
             aria-label="Cerca una pianta"
           />
         </div>
+        <p className="discover-schede">
+          <a href="/piante/tutte">
+            <i className="fa-solid fa-book-open" aria-hidden="true" /> Come si coltivano: le schede delle piante più famose
+          </a>
+        </p>
       </PageHero>
 
       <section className="page-body">

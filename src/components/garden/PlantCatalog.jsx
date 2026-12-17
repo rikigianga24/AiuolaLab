@@ -41,6 +41,8 @@ export default function PlantCatalog({ selectedBed, onPickPlant, onDragPlant, in
   // "Progetta in questo stile" dalla pagina degli stili: catalogo già filtrato
   const [filters, setFilters] = useState(() => ({
     ...EMPTY,
+    // "Mettila nella tua aiuola" dalle schede pubbliche: catalogo già cercato
+    q: (params.get("pianta") ?? "").slice(0, 80),
     style: STYLE_OPTIONS[params.get("stile")] ? params.get("stile") : "",
     // dalla scheda Sole: "Piante adatte" apre il catalogo già filtrato
     sunlight: initialSunlight ?? "",
@@ -53,7 +55,7 @@ export default function PlantCatalog({ selectedBed, onPickPlant, onDragPlant, in
   const { settings } = useSession();
   const favs = useFavorites();
   // con delle preferite si parte da quelle (o se si arriva da "Progetta con queste")
-  const [onlyFav, setOnlyFav] = useState(() => !initialSunlight && !params.get("stile") && (params.get("preferiti") === "1" || favs.plants.length > 0));
+  const [onlyFav, setOnlyFav] = useState(() => !initialSunlight && !params.get("stile") && !params.get("pianta") && (params.get("preferiti") === "1" || favs.plants.length > 0));
   const [petSafe, setPetSafe] = useState(false);
   const myPets = settings.pets?.length ? settings.pets : ["dog", "cat"];
   const isSafe = (p) => !plantInfo(p).tox?.to.some((t) => myPets.includes(t));

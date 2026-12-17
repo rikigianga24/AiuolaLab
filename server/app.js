@@ -14,6 +14,7 @@ import authRouter from "./routes/auth.js";
 import plantsRouter from "./routes/plants.js";
 import projectsRouter from "./routes/projects.js";
 import sharedRouter from "./routes/shared.js";
+import { SCHEDE } from "./plants/schede/elenco.js";
 import { metaFor, renderIndex, robotsTxt, siteOrigin, sitemapXml } from "./seo.js";
 import suggestRouter from "./routes/suggest.js";
 import weatherRouter from "./routes/weather.js";
@@ -120,6 +121,12 @@ export function createApp() {
         },
       }),
     );
+    // schede delle piante: file HTML già pronti, scritti durante il build
+    const schede = new Set(["tutte", ...SCHEDE.map((s) => s[0])]);
+    app.get("/piante/:slug", (req, res, next) => {
+      if (!schede.has(req.params.slug)) return next();
+      res.sendFile(path.join(distDir, "piante", `${req.params.slug}.html`), { maxAge: "1h" }, (err) => err && next());
+    });
     // ogni pagina riceve titolo, descrizione e anteprima giusti già nell'HTML
     app.get(/^(?!\/api\/).*/, async (req, res, next) => {
       try {
