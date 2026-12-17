@@ -12,7 +12,7 @@ const LINKS = [
 ];
 
 function UserMenu({ user, onNavigate }) {
-  const { logout, refresh } = useSession();
+  const { logout } = useSession();
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const navigate = useNavigate();
@@ -41,8 +41,6 @@ function UserMenu({ user, onNavigate }) {
     setOpen(false);
     onNavigate();
     await logout();
-    await refresh();
-    navigate("/");
   };
 
   const initial = user.email.slice(0, 1).toUpperCase();

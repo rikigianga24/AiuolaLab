@@ -53,10 +53,10 @@ const toDto = (row) => ({
 router.get("/", async (req, res, next) => {
   try {
     const { rows } = await query(
-      "SELECT id, name, created_at, updated_at FROM projects WHERE owner_key = $1 ORDER BY updated_at DESC LIMIT 100",
+      "SELECT id, name, data->>'type' AS type, created_at, updated_at FROM projects WHERE owner_key = $1 ORDER BY updated_at DESC LIMIT 100",
       [req.owner],
     );
-    res.json(rows.map((r) => ({ id: r.id, name: r.name, createdAt: r.created_at, updatedAt: r.updated_at })));
+    res.json(rows.map((r) => ({ id: r.id, name: r.name, type: r.type ?? "garden", createdAt: r.created_at, updatedAt: r.updated_at })));
   } catch (err) {
     next(err);
   }

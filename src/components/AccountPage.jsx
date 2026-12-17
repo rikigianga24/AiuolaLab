@@ -1,3 +1,4 @@
+import { forgetLocalData } from "../lib/projects";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { accountApi, authApi, billingApi } from "../lib/api";
@@ -303,7 +304,7 @@ export function PetsChooser() {
 }
 
 function AccountSettings() {
-  const { user, settings, updateSettings, logout, refresh, features } = useSession();
+  const { user, settings, updateSettings, logout, features } = useSession();
   const [marketing, setMarketing] = useState(user.marketingConsent);
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState("");
@@ -314,6 +315,7 @@ function AccountSettings() {
   const remove = async () => {
     try {
       await accountApi.remove(noPassword ? undefined : password, noPassword ? password : undefined);
+      forgetLocalData();
       window.location.replace("/");
     } catch (err) {
       setMsg({ kind: "danger", text: err.message });
@@ -347,7 +349,7 @@ function AccountSettings() {
           <Link className="button is-small is-primary" to="/calendario">
             <i className="fa-solid fa-calendar-days" />&nbsp; Il mio calendario
           </Link>
-          <button className="button is-small" onClick={() => logout().then(refresh)}>
+          <button className="button is-small" onClick={logout}>
             Esci
           </button>
         </div>

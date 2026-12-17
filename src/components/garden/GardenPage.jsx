@@ -13,7 +13,7 @@ import { toPlaced } from "../../lib/placed";
 import { flowerHexes, getIconUrl, iconTypeFor } from "../../lib/plantIcons";
 import { computeIrrigation } from "../../lib/irrigation";
 import { useSession } from "../../lib/session";
-import { ENVIRONMENTS, syncProject, emptyProject, lastEnvironment, loadCurrent, saveCurrent, saveLastEnvironment } from "../../lib/projects";
+import { ENVIRONMENTS, setDirty, syncProject, emptyProject, lastEnvironment, loadCurrent, saveCurrent, saveLastEnvironment } from "../../lib/projects";
 import { POT_TYPES, createPot, isFloor, isPot } from "../../lib/containers";
 import { CROP_BY_ID, cropAsPlant } from "../../lib/crops";
 import { fillRows } from "../../lib/rows";
@@ -136,6 +136,7 @@ export default function GardenPage() {
   // ultimo stato del progetto già al sicuro (caricato o salvato sul server)
   const baseline = useRef(project);
   const syncSeq = useRef(0);
+  const latest = useRef(project);
   // si sincronizza con l'account oppure se il progetto è condiviso con un link
   // (così chi ha il link vede sempre l'ultima versione)
   const wantsSync = Boolean((user || project.shareToken) && (project.beds.length || project.remoteId));
@@ -144,6 +145,7 @@ export default function GardenPage() {
     const t = setTimeout(() => {
       const ok = saveCurrent(project);
       if (sameContent(project, baseline.current)) return;
+      setDirty(project.type, true);
       if (!ok) setSaveState({ status: "full" });
       else setSaveState((s) => (wantsSync ? (s.status === "saving" ? s : { status: "pending" }) : { status: "local" }));
     }, 400);
@@ -158,6 +160,7 @@ export default function GardenPage() {
         .then((saved) => {
           // prima di patchAll: il remoteId appena arrivato non è una modifica da salvare
           baseline.current = p;
+          if (sameContent(p, latest.current)) setDirty(p.type, false);
           if (saved.remoteId && saved.remoteId !== p.remoteId) patchAll((x) => ({ ...x, remoteId: saved.remoteId }));
           // risponde solo l'ultimo salvataggio partito: uno più vecchio non deve
           // dire "salvato" mentre ce n'è uno nuovo in corso
@@ -179,7 +182,6 @@ export default function GardenPage() {
   }, [project, wantsSync, syncNow]);
 
   // salvataggio fallito: si riprova appena torna la connessione
-  const latest = useRef(project);
   useEffect(() => {
     latest.current = project;
   });

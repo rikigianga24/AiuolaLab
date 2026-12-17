@@ -3,6 +3,7 @@
 // browser; con l'account vengono salvate anche sul server.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { accountApi, authApi, getHealth } from "./api.js";
+import { forgetLocalData, restoreFromAccount, saveBeforeLogout } from "./projects.js";
 import { load, save } from "./storage.js";
 
 const SETTINGS_KEY = "aiuolalab.settings";
@@ -43,6 +44,8 @@ export function SessionProvider({ children }) {
     }
     try {
       const { user: u } = await authApi.me();
+      // prima di mostrare l'utente: le pagine leggono i progetti dal browser
+      if (u) await restoreFromAccount(u.id).catch(() => {});
       setUser(u);
       if (u) {
         // le impostazioni del server prevalgono (anche per le attività segnate
@@ -108,8 +111,21 @@ export function SessionProvider({ children }) {
         return r;
       },
       async logout() {
+        try {
+          clearTimeout(timer.current);
+          if (pending.current) {
+            const body = pending.current;
+            await accountApi.saveSettings(body.taskState ? { ...body, taskState: latest.current.taskState } : body);
+            pending.current = null;
+          }
+          await saveBeforeLogout();
+        } catch {
+          if (!window.confirm("Non riesco a salvare le ultime modifiche nel tuo account (sei senza connessione?). Se esci adesso andranno perse. Esci lo stesso?")) return;
+        }
         await authApi.logout();
-        setUser(null);
+        forgetLocalData();
+        // pagina ricaricata: in memoria non resta niente di chi è uscito
+        window.location.replace("/");
       },
     }),
     [user, loading, features, settings, updateSettings, refresh],

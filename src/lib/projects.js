@@ -120,6 +120,60 @@ export async function getProjectStore() {
   return health.database ? remoteStore() : localStore;
 }
 
+// ---- entrata e uscita dall'account ----
+
+const TYPES = Object.keys(ENVIRONMENTS);
+const RESTORED_KEY = "aiuolalab.ripristinatoPer";
+const dirtyKey = (type) => `${currentKey(type)}.daSalvare`;
+
+/** Segna se il progetto aperto ha modifiche che il server non ha ancora. */
+export const setDirty = (type, dirty) => save(dirtyKey(type), dirty);
+
+/**
+ * Prima di uscire: porta sul server quello che c'è solo in questo browser.
+ * Lancia un errore se non ci riesce. I progetti già salvati e non toccati
+ * non si rimandano, per non coprire modifiche fatte da un altro dispositivo.
+ */
+export async function saveBeforeLogout() {
+  for (const type of TYPES) {
+    const p = loadCurrent(type);
+    const onlyHere = p.remoteId ? load(dirtyKey(type), false) : p.beds.length > 0;
+    if (onlyHere) await syncProject(p);
+  }
+}
+
+/** Toglie dal browser i progetti e le impostazioni di chi è uscito. */
+export function forgetLocalData() {
+  // ownerKey resta: è del dispositivo, serve ai progetti salvati senza account
+  const keys = [RESTORED_KEY, "aiuolalab.settings", `${CURRENT_KEY}.env`, ...TYPES.flatMap((t) => [currentKey(t), dirtyKey(t)])];
+  try {
+    keys.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    /* memoria del browser non disponibile: non c'è niente da togliere */
+  }
+}
+
+/**
+ * Dopo l'accesso, una volta sola: per ogni ambiente vuoto si riapre il progetto
+ * più recente dell'account. Non a ogni caricamento, o un progetto nuovo ancora
+ * vuoto verrebbe sostituito da quello vecchio.
+ */
+export async function restoreFromAccount(userId) {
+  if (load(RESTORED_KEY, null) === userId) return;
+  const empty = TYPES.filter((t) => {
+    const p = loadCurrent(t);
+    return !p.beds.length && !p.remoteId;
+  });
+  if (!empty.length) return void save(RESTORED_KEY, userId);
+  const store = remoteStore();
+  const list = await store.list();
+  for (const type of empty) {
+    const latest = list.find((x) => x.type === type);
+    if (latest) saveCurrent(await store.open(latest.id));
+  }
+  save(RESTORED_KEY, userId);
+}
+
 // ---- condivisione con un link ----
 
 export const shareUrl = (token) => `${window.location.origin}/condiviso/${token}`;

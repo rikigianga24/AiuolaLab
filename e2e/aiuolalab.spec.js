@@ -131,7 +131,6 @@ test.describe("editor", () => {
     await other.close();
   });
   test("dopo il logout chi usa lo stesso PC non vede il giardino di prima", async ({ page }) => {
-    test.fail(true, "MEDIA: il logout non svuota i progetti salvati in localStorage");
     await register(page);
     await openEditor(page);
     await drawBed(page);
@@ -141,6 +140,51 @@ test.describe("editor", () => {
     await page.goto("/account");
     await logout(page);
     expect(await beds(page)).toBe(0);
+  });
+});
+
+test.describe("uscita senza perdere lavoro", () => {
+  test("uscendo subito dopo aver disegnato, rientrando il giardino c'è", async ({ page }) => {
+    const email = await register(page);
+    await openEditor(page);
+    await drawBed(page);
+    // meno dei 2,5 secondi del salvataggio automatico: deve salvare il logout
+    await page.locator(".user-chip").click();
+    await page.getByRole("menuitem", { name: "Esci" }).click();
+    await expect(page.locator(".nav-login")).toBeAttached();
+    expect(await beds(page)).toBe(0);
+    await page.goto("/accedi");
+    await page.locator("#email").fill(email);
+    await page.locator("#password").fill(password);
+    await page.locator(".auth-submit").click();
+    await expect.poll(() => beds(page)).toBe(1);
+  });
+  test("un progetto nuovo ancora vuoto non viene sostituito da quello vecchio ricaricando", async ({ page }) => {
+    await register(page);
+    await openEditor(page);
+    await drawBed(page);
+    await expect.poll(async () => (await (await page.request.get("/api/projects")).json()).length).toBe(1);
+    await page.goto("/privacy");
+    await page.evaluate(() => localStorage.removeItem("aiuolalab.current"));
+    await page.reload();
+    await expect(page.locator(".user-chip")).toBeAttached();
+    expect(await beds(page)).toBe(0);
+  });
+  test("se il salvataggio non riesce chiede conferma, e annullando non si perde nulla", async ({ page }) => {
+    await register(page);
+    await openEditor(page);
+    await drawBed(page);
+    await page.route("**/api/projects**", (route) => route.abort());
+    let asked = "";
+    page.once("dialog", (d) => {
+      asked = d.message();
+      d.dismiss();
+    });
+    await page.locator(".user-chip").click();
+    await page.getByRole("menuitem", { name: "Esci" }).click();
+    await expect.poll(() => asked).toContain("Non riesco a salvare");
+    expect(await beds(page)).toBe(1);
+    expect((await page.request.get("/api/account")).status()).toBe(200);
   });
 });
 
